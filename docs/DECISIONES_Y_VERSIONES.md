@@ -94,8 +94,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Completada |
 | **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Completada |
 | **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Completada |
-| **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Siguiente |
-| **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Pendiente |
+| **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Completada |
+| **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Siguiente |
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Pendiente |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Pendiente |
 
@@ -213,3 +213,26 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Por qué se eligió:**
   - Es el contrato recomendado por la API actual de ElevenLabs Agents y permite reutilizar herramientas entre distintos agentes si el sistema crece.
   - Con `expects_response: true`, Ana espera la respuesta real del backend (código `INC-XXXX`, estado actual y última nota) antes de hablarle al vecino, eliminando invenciones.
+
+---
+
+## v0.6 — Frontend Core: Kanban `/incidencias`, Detalle `/incidencias/:id` y Tiempo Real
+
+**Estado:** Completada  
+**Objetivo:** Construir el frontend escalable en React + Vite con tablero Kanban interactivo, vista de detalle con notas de gestión y sincronización en tiempo real por Socket.IO.
+
+### Decisión 17: Optimistic Updates en Drag & Drop + Separación Server State vs Client UI State
+- **Opción elegida:**
+  - `@dnd-kit/core` con `PointerSensor` (`distance: 6`) y `DragOverlay` para arrastrar tarjetas sin interferir con el clic a "Ver detalle".
+  - `useUpdateIncidentStatus` aplica actualización optimista sobre la caché de TanStack Query y hace rollback automático si el `PATCH` falla.
+  - `Zustand` maneja el estado de UI (filtros del tablero en `incidentsFilterStore` y notificaciones en `toastStore`), mientras `TanStack Query` + `useIncidentsRealtime` sincronizan el estado del servidor vía WebSockets.
+- **Por qué se eligió:**
+  - El drag & drop se siente instantáneo incluso con latencia de red.
+  - Cuando Ana crea una incidencia desde `/agents` (o desde otra pestaña), el evento `incident:created` inserta la tarjeta en vivo en la columna `Inicializado` y muestra un toast contextual sin recargar.
+- **Alternativas descartadas:**
+  - *Guardar las incidencias dentro de un store de Redux/Zustand duplicando la caché del servidor*: genera desincronizaciones y más código manual para loading/error/rollback.
+
+### Decisión 18: Resolución flexible de `VITE_API_URL` y `VITE_WS_URL`
+- **Opción elegida:** `httpClient` y `socketClient` soportan tanto URLs absolutas (desarrollo local y deploy separado Vercel + Render) como rutas relativas (`/api/v1` y mismo origin para Nginx reverse proxy en Docker Compose).
+- **Por qué se eligió:**
+  - Permite que el mismo código fuente funcione sin cambios en 3 entornos distintos (local `vite dev`, `docker compose up` y producción en la nube).
