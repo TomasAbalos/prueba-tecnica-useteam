@@ -91,8 +91,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | :--- | :--- | :--- |
 | **v0.1** | Análisis, arquitectura base, ADR inicial y setup de entorno local (Node + Docker) | Completada |
 | **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | Completada |
-| **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Siguiente |
-| **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Pendiente |
+| **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Completada |
+| **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Siguiente |
 | **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Pendiente |
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Pendiente |
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Pendiente |
@@ -131,3 +131,37 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Alternativas descartadas:**
   - *Leer `process.env` directamente por todo el código*: difícil de testear y propenso a errores silenciosos en producción.
   - *No usar `forbidNonWhitelisted`*: dejaría pasar campos basura que dificultan detectar errores de contrato entre frontend, Ana y backend.
+
+---
+
+## v0.3 — Backend Core: MongoDB, Módulo `incidents` y Arquitectura Orientada a Eventos
+
+**Estado:** Completada  
+**Objetivo:** Implementar el dominio completo de incidencias en NestJS + MongoDB, con generación secuencial atómica de códigos, búsqueda tolerante a voz y base desacoplada para futuros canales de notificación (ej. WhatsApp).
+
+### Decisión 10: Generación secuencial atómica de códigos (`INC-0001`) + Normalización tolerante a voz
+- **Opción elegida:** Colección dedicada `counters` actualizada con `findOneAndUpdate(..., { $inc: { seq: 1 } }, { upsert: true, new: true })`, combinada con `normalizeIncidentCode()` que interpreta `"INC-0042"`, `"inc 42"`, `"INC42"` o `"42"` como `"INC-0042"`.
+- **Por qué se eligió:**
+  - Evita condiciones de carrera cuando múltiples usuarios o Ana crean incidencias simultáneamente.
+  - En conversaciones de voz, la transcripción suele variar (`"inc 42"`, `"42"`, `"INC-0042"`). Normalizar en backend hace que la consulta de Ana sea sumamente robusta.
+- **Alternativas descartadas:**
+  - *Contar documentos (`countDocuments() + 1`)*: vulnerable a colisiones bajo concurrencia y a duplicados si se borra un documento.
+  - *Usar directamente el `ObjectId` de MongoDB o UUID*: ilegible para dictar y repetir por voz.
+
+### Decisión 11: Eventos de dominio tipados + Contrato `NotificationChannel` (Escalabilidad para WhatsApp/Email)
+- **Opción elegida:**
+  - `IncidentsService` emite eventos de dominio tipados vía `EventEmitter2`: `incident.created`, `incident.updated`, `incident.status_changed` (incluyendo `previousStatus` y `newStatus`) e `incident.note_added`.
+  - Se incluyeron campos opcionales de contacto (`reporterPhone`, `reporterEmail`) y `category` en el esquema `Incident`, junto a la interfaz común `NotificationChannel` (`src/common/interfaces/notification-channel.interface.ts`).
+- **Por qué se eligió:**
+  - Aplica el principio **Open/Closed (SOLID)**: mañana, si se requiere enviar un mensaje de **WhatsApp** (Twilio / Meta Cloud API) o un email cada vez que una incidencia cambia de estado, solo se agrega un módulo listener (`@OnEvent('incident.status_changed')`) implementando `NotificationChannel`, **sin modificar ni una línea de `IncidentsService`**.
+  - Guardar `reporterPhone` desde el diseño inicial evita migraciones de esquema posteriores.
+- **Alternativas descartadas:**
+  - *Inyectar servicios de WebSocket o mensajería directo en `IncidentsService`*: acopla fuertemente la lógica de negocio a infraestructura de transporte y complica el crecimiento y los tests.
+
+### Decisión 12: Patrón Repository + Índices compuestos + Paginación y filtros desde el inicio
+- **Opción elegida:** `IncidentsRepository` concentra todas las queries Mongoose, con índices en `{ code: 1 }`, `{ status: 1, createdAt: -1 }`, `{ urgency: 1, status: 1 }` y `{ unit: 1, createdAt: -1 }`, más paginación y filtros seguros (regex escapado).
+- **Por qué se eligió:**
+  - Mantiene tiempos de respuesta bajos incluso con decenas de miles de incidencias.
+  - Permite testear `IncidentsService` en aislamiento total mockeando el repositorio.
+- **Alternativas descartadas:**
+  - *Devolver toda la colección sin paginar ni indexar*: funciona con 10 registros pero degrada rápidamente al escalar.
