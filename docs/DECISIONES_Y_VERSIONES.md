@@ -1,0 +1,121 @@
+# Registro de Versiones y Decisiones Técnicas (ADR)
+
+Este documento registra la evolución del proyecto **por versiones**, detallando en cada etapa qué se construyó, qué decisiones técnicas se tomaron, **por qué se eligió cada opción** y **por qué se descartaron las alternativas**.
+
+---
+
+## v0.1 — Análisis, Arquitectura Base y Estrategia de Escalabilidad
+
+**Estado:** Completada  
+**Objetivo:** Establecer la estructura del repositorio, el stack complementario y la arquitectura de comunicación entre Frontend, Backend, MongoDB y ElevenLabs antes de escribir código.
+
+---
+
+### Decisión 1: Estructura del repositorio — Monorepo con carpetas separadas (`backend/` y `frontend/`)
+- **Opción elegida:** Un único repositorio Git con `backend/`, `frontend/`, `docs/`, `docker-compose.yml` y `.env.example` en la raíz.
+- **Por qué se eligió:**
+  - Cumple directamente con el entregable (*"Repositorio público con frontend y backend"*).
+  - Permite levantar todo el stack con un único `docker compose up` desde la raíz.
+  - Facilita mantener commits ordenados y sincronizados entre cambios de API y UI.
+- **Alternativas descartadas:**
+  - *Dos repositorios separados*: complica el `docker-compose.yml` y la evaluación.
+  - *Monorepo con Turborepo/Nx*: agrega configuración innecesaria para un proyecto de 2 apps; si en el futuro se suman más servicios o paquetes compartidos, migrar a pnpm workspaces / Turborepo es directo.
+
+---
+
+### Decisión 2: ODM para MongoDB — Mongoose (`@nestjs/mongoose`) + Patrón Repository
+- **Opción elegida:** Mongoose oficial de NestJS, encapsulado detrás de un `IncidentsRepository`.
+- **Por qué se eligió:**
+  - Integración nativa y madura con NestJS (`@Schema`, `@Prop`, timestamps automáticos, índices declarativos).
+  - Excelente soporte para operaciones atómicas de MongoDB como `findOneAndUpdate` con `$inc` (ideal para generar códigos secuenciales únicos `INC-0001`).
+  - El patrón Repository desacopla la lógica de negocio (`IncidentsService`) del ODM, haciendo los tests unitarios mucho más limpios y facilitando escalar o cambiar queries.
+- **Alternativas descartadas:**
+  - *Prisma con MongoDB*: tiene limitaciones en operaciones atómicas avanzadas, agregaciones y subdocumentos embebidos respecto a Mongoose.
+  - *Driver nativo de MongoDB*: requiere mucho boilerplate manual para esquemas, validación y tipado.
+
+---
+
+### Decisión 3: Integración de Ana (ElevenLabs) — Client Tools (`@elevenlabs/react`) + `signed_url` desde Backend
+- **Opción elegida:**
+  - Creación/configuración del agente por código mediante script (`agent:setup`) usando la API de ElevenLabs con los modelos obligatorios (`gemini-3.5-flash`, `eleven_flash_v2_5`, idioma `es`).
+  - Autenticación mediante `GET /api/v1/agents/signed-url` en NestJS (la `ELEVENLABS_API_KEY` nunca se expone en el frontend).
+  - Conexión con la base de datos real mediante **Client Tools** registradas en `@elevenlabs/react`, que llaman a nuestra API REST de NestJS.
+- **Por qué se eligió:**
+  - Funciona **100% en local y con `docker compose up`** sin requerir túneles externos (como ngrok) ni exponer el localhost a internet.
+  - Funciona exactamente igual en producción con deploy en la nube.
+  - Garantiza que todos los datos (números de incidencia, estados, notas) provengan de MongoDB a través de la misma API validada que usa el tablero.
+- **Alternativas descartadas:**
+  - *Server Tools (Webhooks directos desde ElevenLabs al backend)*: fallarían cuando el evaluador levante el proyecto en `localhost` con Docker Compose, porque ElevenLabs no puede alcanzar un servidor local.
+  - *Conectar el frontend directo con la API Key*: inseguro y mala práctica (expone credenciales privadas en el navegador).
+
+---
+
+### Decisión 4: Tiempo real y desacoplamiento — `@nestjs/event-emitter` + Socket.IO
+- **Opción elegida:** Los servicios de negocio emiten eventos de dominio (`incident.created`, `incident.status_changed`, `incident.updated`, `incident.note_added`). Un `EventsGateway` con Socket.IO escucha esos eventos y los retransmite a los clientes conectados.
+- **Por qué se eligió:**
+  - Cumple el punto extra de actualización en tiempo real cuando Ana crea una incidencia.
+  - **Escalabilidad**: `IncidentsService` no queda acoplado a WebSockets; en el futuro se pueden sumar listeners de email, WhatsApp o auditoría sin tocar el servicio principal.
+  - Permite escalar horizontalmente agregando `@socket.io/redis-adapter` si se despliegan múltiples instancias.
+- **Alternativas descartadas:**
+  - *Polling cada X segundos desde el frontend*: mayor carga innecesaria en el servidor y sensación menos fluida.
+  - *SSE (Server-Sent Events)*: viable para unidireccional, pero Socket.IO ofrece reconexión automática, salas (útil a futuro para multi-edificio) y soporte de primera clase en NestJS.
+
+---
+
+### Decisión 5: Frontend — React + Vite + Tailwind CSS + `@dnd-kit` + TanStack Query
+- **Opción elegida:**
+  - Arquitectura por features (`src/features/incidents`, `src/features/voice-agent`, `src/shared`).
+  - **Tailwind CSS** para estilos rápidos, consistentes y mantenibles.
+  - **`@dnd-kit/core`** para el drag & drop del Kanban (más botón/selector accesible de cambio de estado).
+  - **`@tanstack/react-query`** para estado de servidor, optimistic updates y sincronización con WebSockets.
+- **Por qué se eligió:**
+  - `@dnd-kit` es moderno, liviano, accesible y activamente mantenido en React 18/19.
+  - TanStack Query separa el estado del servidor del estado local de UI, reduciendo bugs de sincronización y boilerplate.
+- **Alternativas descartadas:**
+  - *`react-beautiful-dnd`*: deprecada por Atlassian y con problemas en StrictMode / React moderno.
+  - *Redux Toolkit*: excesivo cuando la mayoría del estado vive en el servidor (API REST + MongoDB).
+  - *MUI / Ant Design*: más pesados y menos flexibles para personalizar un Kanban limpio y moderno.
+
+---
+
+### Decisión 6: Estrategia de Testing, Docker y Deploy (Puntos Extra)
+- **Testing:** Jest para tests unitarios (servicios + normalización de códigos) y Supertest para tests E2E de la API REST.
+- **Docker:** Dockerfiles multi-stage (`node:20-alpine` para backend, build Vite + `nginx:alpine` para frontend con proxy y soporte SPA) orquestados por `docker-compose.yml` junto a MongoDB con `healthcheck`.
+- **Deploy:** MongoDB Atlas (BD) + Render/Railway (Backend con HTTPS y WebSockets) + Vercel (Frontend con HTTPS, indispensable para habilitar el micrófono en producción).
+
+---
+
+## Plan de Versiones
+
+| Versión | Alcance | Estado |
+| :--- | :--- | :--- |
+| **v0.1** | Análisis, arquitectura base, ADR inicial y setup de entorno local (Node + Docker) | Completada |
+| **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | En curso |
+| **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Pendiente |
+| **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Pendiente |
+| **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Pendiente |
+| **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Pendiente |
+| **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Pendiente |
+| **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Pendiente |
+| **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Pendiente |
+
+---
+
+## v0.2 — Setup Inicial del Monorepo, Seguridad de Credenciales y Convención de Commits
+
+**Estado:** En curso  
+**Objetivo:** Inicializar el repositorio Git con estándares limpios de seguridad y commits, y montar el esqueleto base de `backend/` (NestJS).
+
+### Decisión 7: Manejo de secretos y `.env.example` centralizado
+- **Opción elegida:** Archivo `.env.example` en la raíz con todas las variables documentadas, y `.gitignore` estricto bloqueando `.env`, `backend/.env` y `frontend/.env`.
+- **Por qué se eligió:**
+  - La API key de ElevenLabs entregada por useTeam debe mantenerse privada; bloquear los `.env` desde el commit inicial previene filtraciones accidentales en el historial de Git.
+  - Facilita que `docker compose up` y el desarrollo local lean la misma estructura de configuración.
+- **Alternativas descartadas:**
+  - *Hardcodear variables por defecto o subir `.env` de desarrollo*: riesgo alto de seguridad y mala práctica evaluable.
+
+### Decisión 8: Convención de Commits — Conventional Commits
+- **Opción elegida:** Prefijos semánticos (`chore:`, `feat(backend):`, `feat(frontend):`, `test:`, `docs:`).
+- **Por qué se eligió:**
+  - Uno de los criterios explícitos de evaluación es *"commits ordenados"*.
+  - Permite leer el historial del repositorio como una línea de tiempo clara que coincide con las versiones de este documento.
