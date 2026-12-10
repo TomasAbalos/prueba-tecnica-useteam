@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
+import { SocketIoAdapter } from './modules/events/adapters/socket-io.adapter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -22,6 +23,8 @@ async function bootstrap() {
     origin: corsOrigin.split(',').map((origin) => origin.trim()),
     credentials: true,
   });
+
+  app.useWebSocketAdapter(new SocketIoAdapter(app));
 
   app.useGlobalPipes(
     new ValidationPipe({

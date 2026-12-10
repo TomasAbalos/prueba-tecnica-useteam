@@ -92,8 +92,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.1** | Análisis, arquitectura base, ADR inicial y setup de entorno local (Node + Docker) | Completada |
 | **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | Completada |
 | **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Completada |
-| **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Siguiente |
-| **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Pendiente |
+| **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Completada |
+| **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Siguiente |
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Pendiente |
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Pendiente |
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Pendiente |
@@ -165,3 +165,27 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
   - Permite testear `IncidentsService` en aislamiento total mockeando el repositorio.
 - **Alternativas descartadas:**
   - *Devolver toda la colección sin paginar ni indexar*: funciona con 10 registros pero degrada rápidamente al escalar.
+
+---
+
+## v0.4 — Tiempo Real (Socket.IO) y Estrategia de Testing (Unitarios + E2E)
+
+**Estado:** Completada  
+**Objetivo:** Conectar la arquitectura de eventos de dominio a WebSockets para sincronizar el tablero en vivo y blindar el backend con tests unitarios y E2E reales.
+
+### Decisión 13: `SocketIoAdapter` personalizado inyectando `ConfigService`
+- **Opción elegida:** Extender `IoAdapter` en `SocketIoAdapter` para leer `CORS_ORIGIN` desde `ConfigService`, mientras `EventsGateway` escucha exclusivamente eventos de dominio (`@OnEvent`).
+- **Por qué se eligió:**
+  - Evita leer `process.env` en tiempo de decoradores (difícil de testear y propenso a orden de carga).
+  - Deja un único punto de extensión limpio para conectar `@socket.io/redis-adapter` si se escalan múltiples instancias horizontales.
+  - Valida en producción el patrón orientado a eventos: el día que se sume WhatsApp o Email, se conecta igual que `EventsGateway`.
+- **Alternativas descartadas:**
+  - *Hardcodear `cors: { origin: '*' }` en el decorador*: inseguro en producción y menos controlable por entorno.
+
+### Decisión 14: Tests E2E autocontenidos con `mongodb-memory-server`
+- **Opción elegida:** Tests unitarios con mocks del Repository (`14` casos) + suite E2E con Supertest contra un servidor MongoDB real en memoria (`6` flujos completos).
+- **Por qué se eligió:**
+  - Los tests E2E validan el pipeline real completo (DTOs, `ValidationPipe`, `GlobalExceptionFilter`, Mongoose, índices, contador atómico `$inc` y normalización de códigos) sin ensuciar ni depender de una base MongoDB externa levantada.
+- **Alternativas descartadas:**
+  - *Mockear Mongoose en tests E2E*: oculta errores reales de esquemas, validaciones de MongoDB o secuencias atómicas.
+  - *Requerir un MongoDB local corriendo para ejecutar `npm run test:e2e`*: agrega fricción innecesaria en CI/CD y para quien evalúa la prueba.

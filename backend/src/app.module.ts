@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
 import { validateEnv } from './config/env.validation';
+import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 
@@ -24,6 +25,7 @@ import { IncidentsModule } from './modules/incidents/incidents.module';
       }),
     }),
     HealthModule,
+    EventsModule,
     IncidentsModule,
   ],
 })
