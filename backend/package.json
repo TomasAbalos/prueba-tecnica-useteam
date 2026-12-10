@@ -12,7 +12,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "agent:setup": "ts-node -r tsconfig-paths/register src/modules/agents/scripts/setup-agent.ts"
+    "agent:setup": "ts-node -r tsconfig-paths/register src/modules/agents/scripts/setup-agent.ts",
+    "agent:setup:prod": "node dist/modules/agents/scripts/setup-agent.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

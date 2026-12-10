@@ -96,8 +96,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Completada |
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Completada |
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Completada |
-| **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Siguiente |
-| **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Pendiente |
+| **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Completada |
+| **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Siguiente |
 
 ---
 
@@ -257,3 +257,26 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Alternativas descartadas:**
   - *Usar `agentId` público directo sin `signedUrl`*: obligaría a dejar el agente sin autenticación en ElevenLabs.
   - *Confiar ciegamente en los parámetros del LLM con casts `as`*: frágil frente a respuestas inesperadas en tiempo real.
+
+---
+
+## v0.8 — Dockerización Multi-Stage, Reverse Proxy Nginx y Documentación Final
+
+**Estado:** Completada  
+**Objetivo:** Permitir levantar todo el sistema con un único comando (`docker compose up`), dejar listos los archivos de deploy HTTPS y documentar el proyecto en el `README.md`.
+
+### Decisión 20: Docker multi-stage + Nginx como reverse proxy de `/api/` y `/socket.io/`
+- **Opción elegida:**
+  - `backend/Dockerfile` en dos etapas (`node:20-alpine`): compila TypeScript en `builder` y corre solo `dist/` + dependencias de producción en `runner`, con `HEALTHCHECK`.
+  - `frontend/Dockerfile` en dos etapas: compila Vite con `VITE_API_URL=/api/v1` y `VITE_WS_URL=""`, servido por `nginx:alpine` en el puerto `5173` con `try_files` para SPA y proxy de `/api/` y `/socket.io/` hacia `backend:3000`.
+  - `docker-compose.yml` con `healthcheck` encadenados (`mongodb` → `backend` → `frontend`).
+- **Por qué se eligió:**
+  - Un único `docker compose up --build` levanta toda la plataforma lista en `http://localhost:5173` sin problemas de CORS ni condiciones de carrera al conectar a MongoDB.
+  - Imágenes livianas y reproducibles aptas para producción.
+- **Alternativas descartadas:**
+  - *Servir Vite en modo `vite dev` dentro de Docker*: más lento, expone herramientas de desarrollo y no refleja un entorno productivo real.
+
+### Decisión 21: Blueprints de Deploy HTTPS (`vercel.json` + `render.yaml`)
+- **Opción elegida:** Incluir configuraciones declarativas para Vercel (SPA rewrites) y Render (Dockerfile + healthcheck `/api/v1/health`), dejando todas las credenciales como variables de entorno externas (`sync: false`).
+- **Por qué se eligió:**
+  - El acceso al micrófono del navegador para hablar con Ana exige HTTPS en cualquier dominio que no sea `localhost`; Vercel y Render proveen TLS automático.
