@@ -90,8 +90,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | Versión | Alcance | Estado |
 | :--- | :--- | :--- |
 | **v0.1** | Análisis, arquitectura base, ADR inicial y setup de entorno local (Node + Docker) | Completada |
-| **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | En curso |
-| **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Pendiente |
+| **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | Completada |
+| **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Siguiente |
 | **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Pendiente |
 | **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Pendiente |
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Pendiente |
@@ -101,9 +101,9 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 
 ---
 
-## v0.2 — Setup Inicial del Monorepo, Seguridad de Credenciales y Convención de Commits
+## v0.2 — Setup Inicial del Monorepo, Seguridad de Credenciales y Base NestJS
 
-**Estado:** En curso  
+**Estado:** Completada  
 **Objetivo:** Inicializar el repositorio Git con estándares limpios de seguridad y commits, y montar el esqueleto base de `backend/` (NestJS).
 
 ### Decisión 7: Manejo de secretos y `.env.example` centralizado
@@ -119,3 +119,15 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Por qué se eligió:**
   - Uno de los criterios explícitos de evaluación es *"commits ordenados"*.
   - Permite leer el historial del repositorio como una línea de tiempo clara que coincide con las versiones de este documento.
+
+### Decisión 9: Configuración validada, Versionado `/api/v1`, Swagger y Filtro Global de Excepciones
+- **Opción elegida:**
+  - `ConfigModule` global leyendo `['.env', '../.env']` con validación de variables al arranque (`validateEnv` con `class-validator`).
+  - Prefijo global `api/v1`, `ValidationPipe` con `whitelist: true` y `forbidNonWhitelisted: true`, `GlobalExceptionFilter` uniforme y documentación OpenAPI automática en `/api/docs`.
+  - Endpoint `/api/v1/health` para monitoreo y `healthcheck` de Docker/Render.
+- **Por qué se eligió:**
+  - Permite fallar rápido ante configuraciones rotas, rechazar payloads inesperados de forma segura y estandarizar errores para el frontend y los clientes externos.
+  - Versionar bajo `/api/v1` habilita evolucionar contratos en el futuro sin romper integraciones existentes.
+- **Alternativas descartadas:**
+  - *Leer `process.env` directamente por todo el código*: difícil de testear y propenso a errores silenciosos en producción.
+  - *No usar `forbidNonWhitelisted`*: dejaría pasar campos basura que dificultan detectar errores de contrato entre frontend, Ana y backend.
