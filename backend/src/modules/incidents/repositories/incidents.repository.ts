@@ -131,9 +131,26 @@ export class IncidentsRepository {
   async updateFields(
     id: Types.ObjectId,
     fields: Partial<Incident>,
+    unsetFields: string[] = [],
   ): Promise<IncidentDocument | null> {
+    const updateOps: Record<string, unknown> = {};
+
+    if (Object.keys(fields).length > 0) {
+      updateOps.$set = fields;
+    }
+
+    if (unsetFields.length > 0) {
+      updateOps.$unset = Object.fromEntries(
+        unsetFields.map((field) => [field, 1]),
+      );
+    }
+
+    if (Object.keys(updateOps).length === 0) {
+      return this.incidentModel.findById(id).exec();
+    }
+
     return this.incidentModel
-      .findByIdAndUpdate(id, { $set: fields }, { new: true, runValidators: true })
+      .findByIdAndUpdate(id, updateOps, { new: true, runValidators: true })
       .exec();
   }
 

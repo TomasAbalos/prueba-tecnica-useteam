@@ -98,6 +98,7 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Completada |
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Completada |
 | **v0.9** | Pulido de voz: Chat en tiempo real (Audio + Texto en vivo) y verificación integral | Completada |
+| **v0.9.1** | Auditoría QA en tiempo real: corrección de bugs funcionales, red, accesibilidad y UX | Completada |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Siguiente |
 
 ---
@@ -296,3 +297,20 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Por qué se eligió:**
   - En el protocolo WebSocket de ElevenLabs, las secuencias de `event_id` de `user_transcript` y `agent_response` son independientes y pueden coincidir numéricamente; deduplicar solo por `event_id` provocaba descartes silenciosos de respuestas de Ana.
   - Mostrar texto en vivo mientras suena el audio mejora sustancialmente la accesibilidad y permite copiar o verificar códigos (`INC-XXXX`) al instante.
+
+---
+
+## v0.9.1 — Auditoría QA en Tiempo Real: Errores Encontrados y Correcciones Aplicadas
+
+**Estado:** Completada  
+**Objetivo:** Ejecutar pruebas en vivo de punta a punta sobre el stack Dockerizado (`http://localhost:5173`), documentar cada defecto detectado y resolverlo con respaldo de tests automatizados.
+
+### Registro de Errores Encontrados y Modificaciones
+
+| # | Severidad | Error / Problema Encontrado en QA | Modificación Aplicada |
+| :-: | :--- | :--- | :--- |
+| **1** | Alta | **No se podían borrar campos opcionales al editar (`/incidencias/:id`)**: vaciar `Categoría`, `Responsable`, `Teléfono` o `Email` enviaba `undefined` (omitido por `JSON.stringify`), por lo que MongoDB conservaba los valores anteriores tras recargar. | En frontend (`IncidentDetailPage.tsx`) se envían cadenas vacías `""` al limpiar campos opcionales. En backend (`UpdateIncidentDto`, `IncidentsService.update`, `IncidentsRepository.updateFields`) se habilitó `@ValidateIf` en `@IsEmail()` para aceptar `""`/`null` y se aplica `$unset` en MongoDB para eliminarlos realmente. Cubierto con nuevos tests unitarios y E2E. |
+| **2** | Media | **Reintentos innecesarios ante `404` en `/incidencias/:id`**: al visitar un código inexistente (`/incidencias/INC-99999`), React Query reintentaba la petición fallida dejando skeletons varios segundos, y el copy del 404 repetía título y subtítulo. | Se configuró una política `retry` inteligente en `QueryClient` (`App.tsx`) que nunca reintenta respuestas `4xx` (solo errores de red o `5xx`), mostrando el 404 al instante con texto claro y no redundante. |
+| **3** | Media | **Posible doble petición a `/api/v1/agents/signed-url` al iniciar llamada**: en la prueba apareció un primer request cancelado (`status: 0`) junto al `200 OK`. | Se agregó un bloqueo síncrono con `useRef` (`startingRef`) en `AnaSessionWorkspace.tsx` complementando el estado `starting` para garantizar una única invocación por clic. |
+| **4** | Media | **Elementos interactivos HTML anidados (accesibilidad)**: `<button>` dentro de `<Link>` en *"Hablar con Ana"* y *"Volver al tablero"*, y `<Link>Ver detalle →</Link>` dentro de un `div` draggable con `role="button"` en las tarjetas del Kanban. | Se creó el componente `ButtonLink` en `shared/ui/Button.tsx` (renderiza `<a>` estilizado como botón) y en `IncidentCard.tsx` se separó la superficie arrastrable (`div` superior) del footer interactivo donde viven el `<Link>` y el selector de estado. |
+| **5** | Baja | **Feedback de filtros y ergonomía en pantallas angostas (`< lg`)**: los totales no mostraban cuántos ítems coincidían con los filtros activos, y en móvil/tablet arrastrar tarjetas entre columnas apiladas requería demasiado scroll. | En `IncidentsBoardPage.tsx` se muestra `"Mostrando X de Y"` cuando hay filtros activos. En `IncidentCard.tsx` se añadió un selector compacto de estado (`lg:hidden`) para mover tarjetas con un toque en pantallas pequeñas. |

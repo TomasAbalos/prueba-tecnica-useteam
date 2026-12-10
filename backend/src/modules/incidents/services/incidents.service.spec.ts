@@ -117,12 +117,33 @@ describe('IncidentsService', () => {
       });
 
       expect(result.assignedTo).toBe('Carlos');
-      expect(repository.updateFields).toHaveBeenCalledWith(baseIncident._id, {
-        assignedTo: 'Carlos',
-      });
+      expect(repository.updateFields).toHaveBeenCalledWith(
+        baseIncident._id,
+        { assignedTo: 'Carlos' },
+        [],
+      );
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         INCIDENT_EVENTS.UPDATED,
         expect.any(IncidentUpdatedEvent),
+      );
+    });
+
+    it('should unset clearable optional fields when sent as empty string or null', async () => {
+      const updated = { ...baseIncident } as IncidentDocument;
+      repository.findByIdentifier.mockResolvedValue(baseIncident);
+      repository.updateFields.mockResolvedValue(updated);
+
+      await service.update('INC-0001', {
+        category: '',
+        reporterEmail: '   ',
+        reporterPhone: null,
+        assignedTo: '  Pedro  ',
+      });
+
+      expect(repository.updateFields).toHaveBeenCalledWith(
+        baseIncident._id,
+        { assignedTo: 'Pedro' },
+        ['category', 'reporterEmail', 'reporterPhone'],
       );
     });
   });

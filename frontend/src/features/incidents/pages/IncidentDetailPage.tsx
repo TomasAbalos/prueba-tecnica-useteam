@@ -10,7 +10,7 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge } from '../../../shared/ui/Badge';
-import { Button } from '../../../shared/ui/Button';
+import { Button, ButtonLink } from '../../../shared/ui/Button';
 import { formatDateTime } from '../../../shared/utils/date.util';
 import {
   useAddIncidentNote,
@@ -67,10 +67,10 @@ export function IncidentDetailPage() {
       reporterName: reporterName.trim(),
       reason: reason.trim(),
       urgency,
-      assignedTo: assignedTo.trim() || undefined,
-      category: category.trim() || undefined,
-      reporterPhone: reporterPhone.trim() || undefined,
-      reporterEmail: reporterEmail.trim() || undefined,
+      assignedTo: assignedTo.trim(),
+      category: category.trim(),
+      reporterPhone: reporterPhone.trim(),
+      reporterEmail: reporterEmail.trim(),
     });
   };
 
@@ -106,20 +106,25 @@ export function IncidentDetailPage() {
   }
 
   if (isError || !incident) {
+    const isNotFound = error instanceof Error && error.message.includes('No se encontró');
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
         <p className="text-base font-semibold text-slate-900">
           No encontramos la incidencia "{id}"
         </p>
         <p className="mt-1 text-sm text-slate-500">
-          {error instanceof Error ? error.message : 'Verificá el código e intentá de nuevo.'}
+          {isNotFound
+            ? 'Verificá que el código sea correcto o volvé al tablero para ver todas las incidencias registradas.'
+            : error instanceof Error
+              ? error.message
+              : 'Verificá el código e intentá de nuevo.'}
         </p>
-        <Link to="/incidencias" className="mt-4 inline-block">
-          <Button variant="secondary">
+        <div className="mt-4">
+          <ButtonLink to="/incidencias" variant="secondary">
             <ArrowLeft className="h-4 w-4" />
             Volver al tablero
-          </Button>
-        </Link>
+          </ButtonLink>
+        </div>
       </div>
     );
   }

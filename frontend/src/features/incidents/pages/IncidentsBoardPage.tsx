@@ -16,8 +16,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '../../../shared/ui/Button';
+import { Button, ButtonLink } from '../../../shared/ui/Button';
 import { CreateIncidentModal } from '../components/CreateIncidentModal';
 import { IncidentCard } from '../components/IncidentCard';
 import { KanbanColumn } from '../components/KanbanColumn';
@@ -132,12 +131,10 @@ export function IncidentsBoardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/agents">
-            <Button variant="secondary" size="md">
-              <Mic className="h-4 w-4 text-violet-600" />
-              Hablar con Ana
-            </Button>
-          </Link>
+          <ButtonLink to="/agents" variant="secondary" size="md">
+            <Mic className="h-4 w-4 text-violet-600" />
+            Hablar con Ana
+          </ButtonLink>
           <Button onClick={() => setIsCreateOpen(true)}>
             <Plus className="h-4 w-4" />
             Nueva incidencia
@@ -196,7 +193,9 @@ export function IncidentsBoardPage() {
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
           <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-700">
-            Total: {allIncidents.length}
+            {hasActiveFilters
+              ? `Mostrando ${filteredIncidents.length} de ${allIncidents.length}`
+              : `Total: ${allIncidents.length}`}
           </span>
           {highUrgencyOpen > 0 && (
             <span className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700">

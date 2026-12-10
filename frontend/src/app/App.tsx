@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { IncidentDetailPage } from '../features/incidents/pages/IncidentDetailPage';
 import { IncidentsBoardPage } from '../features/incidents/pages/IncidentsBoardPage';
+import { ApiError } from '../shared/api/httpClient';
 import { Layout } from './Layout';
 
 const VoiceAgentPage = lazy(() =>
@@ -14,7 +15,16 @@ const VoiceAgentPage = lazy(() =>
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (
+          error instanceof ApiError &&
+          error.statusCode >= 400 &&
+          error.statusCode < 500
+        ) {
+          return false;
+        }
+        return failureCount < 1;
+      },
       refetchOnWindowFocus: false,
     },
   },

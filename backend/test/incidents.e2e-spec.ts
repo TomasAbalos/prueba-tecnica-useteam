@@ -156,11 +156,28 @@ describe('Incidents API (e2e)', () => {
       .send({
         assignedTo: 'Carlos (Plomería)',
         reporterPhone: '+5491155551234',
+        reporterEmail: 'juan@ejemplo.com',
+        category: 'Plomería',
       })
       .expect(200);
 
     expect(updateRes.body.assignedTo).toBe('Carlos (Plomería)');
     expect(updateRes.body.reporterPhone).toBe('+5491155551234');
+    expect(updateRes.body.reporterEmail).toBe('juan@ejemplo.com');
+    expect(updateRes.body.category).toBe('Plomería');
+
+    // Verificar que enviar "" borra realmente campos opcionales en MongoDB
+    const clearRes = await request(app.getHttpServer())
+      .patch('/api/v1/incidents/INC-0001')
+      .send({
+        reporterEmail: '',
+        category: '',
+      })
+      .expect(200);
+
+    expect(clearRes.body.reporterEmail).toBeUndefined();
+    expect(clearRes.body.category).toBeUndefined();
+    expect(clearRes.body.assignedTo).toBe('Carlos (Plomería)');
 
     const noteRes = await request(app.getHttpServer())
       .post('/api/v1/incidents/INC-0001/notes')

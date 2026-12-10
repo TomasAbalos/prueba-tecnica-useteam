@@ -64,19 +64,45 @@ export class IncidentsService {
     return incident;
   }
 
+  private static readonly CLEARABLE_OPTIONAL_FIELDS = new Set<string>([
+    'assignedTo',
+    'category',
+    'reporterPhone',
+    'reporterEmail',
+  ]);
+
   async update(
     identifier: string,
     dto: UpdateIncidentDto,
   ): Promise<IncidentDocument> {
     const existing = await this.findOne(identifier);
 
-    const definedFields = Object.fromEntries(
-      Object.entries(dto).filter(([, value]) => value !== undefined),
-    );
+    const setFields: Record<string, unknown> = {};
+    const unsetFields: string[] = [];
+
+    for (const [key, rawValue] of Object.entries(dto)) {
+      if (rawValue === undefined) {
+        continue;
+      }
+
+      if (IncidentsService.CLEARABLE_OPTIONAL_FIELDS.has(key)) {
+        const trimmed =
+          typeof rawValue === 'string' ? rawValue.trim() : rawValue;
+        if (trimmed === null || trimmed === '') {
+          unsetFields.push(key);
+        } else {
+          setFields[key] = trimmed;
+        }
+      } else {
+        setFields[key] =
+          typeof rawValue === 'string' ? rawValue.trim() : rawValue;
+      }
+    }
 
     const updated = await this.incidentsRepository.updateFields(
       existing._id,
-      definedFields,
+      setFields,
+      unsetFields,
     );
 
     if (!updated) {

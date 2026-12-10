@@ -62,6 +62,7 @@ export function AnaSessionWorkspace({
   const addToast = useToastStore((s) => s.addToast);
 
   const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [draftText, setDraftText] = useState('');
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +78,10 @@ export function AnaSessionWorkspace({
   const isConnecting = status === 'connecting' || starting;
 
   const handleStartCall = async () => {
+    if (startingRef.current || isConnected || status === 'connecting') {
+      return;
+    }
+    startingRef.current = true;
     setLocalError(null);
     setStarting(true);
 
@@ -110,6 +115,7 @@ export function AnaSessionWorkspace({
         description: msg,
       });
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   };
