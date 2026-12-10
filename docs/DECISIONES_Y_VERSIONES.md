@@ -62,15 +62,15 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 
 ---
 
-### Decisión 5: Frontend — React + Vite + Tailwind CSS + `@dnd-kit` + TanStack Query
+### Decisión 5: Frontend — React + Vite + Tailwind CSS + `@dnd-kit` + TanStack Query + Zustand
 - **Opción elegida:**
   - Arquitectura por features (`src/features/incidents`, `src/features/voice-agent`, `src/shared`).
-  - **Tailwind CSS** para estilos rápidos, consistentes y mantenibles.
-  - **`@dnd-kit/core`** para el drag & drop del Kanban (más botón/selector accesible de cambio de estado).
-  - **`@tanstack/react-query`** para estado de servidor, optimistic updates y sincronización con WebSockets.
+  - **Tailwind CSS** + **`lucide-react`** con primitivos propios en `src/shared/ui/`.
+  - **`@dnd-kit/core`** para el drag & drop del Kanban (más selector rápido accesible de cambio de estado).
+  - **`@tanstack/react-query`** para estado de servidor (cache, optimistic updates y sincronización con WebSockets) + **`Zustand`** para estado global de UI (filtros activos, toasts en vivo, listo para escalar a auth/multi-edificio).
 - **Por qué se eligió:**
   - `@dnd-kit` es moderno, liviano, accesible y activamente mantenido en React 18/19.
-  - TanStack Query separa el estado del servidor del estado local de UI, reduciendo bugs de sincronización y boilerplate.
+  - Separar **server state** (TanStack Query) de **client UI state** (Zustand) evita tanto el boilerplate de Redux como mezclar lógica de fetch con estado visual.
 - **Alternativas descartadas:**
   - *`react-beautiful-dnd`*: deprecada por Atlassian y con problemas en StrictMode / React moderno.
   - *Redux Toolkit*: excesivo cuando la mayoría del estado vive en el servidor (API REST + MongoDB).
@@ -93,8 +93,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.2** | Inicialización del monorepo, Git, `.gitignore`, `.env.example` y base de NestJS | Completada |
 | **v0.3** | Backend Core: MongoDB, módulo `incidents`, contador `INC-XXXX`, DTOs, Swagger y validación | Completada |
 | **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Completada |
-| **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Siguiente |
-| **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Pendiente |
+| **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Completada |
+| **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Siguiente |
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Pendiente |
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Pendiente |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Pendiente |
@@ -189,3 +189,27 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Alternativas descartadas:**
   - *Mockear Mongoose en tests E2E*: oculta errores reales de esquemas, validaciones de MongoDB o secuencias atómicas.
   - *Requerir un MongoDB local corriendo para ejecutar `npm run test:e2e`*: agrega fricción innecesaria en CI/CD y para quien evalúa la prueba.
+
+---
+
+## v0.5 — Módulo `agents`: Creación Programática de Ana y Seguridad con Signed URLs
+
+**Estado:** Completada  
+**Objetivo:** Construir la integración backend con ElevenLabs Agents creando a Ana y sus herramientas por código con los modelos obligatorios, protegiendo la API key.
+
+### Decisión 15: Definición declarativa del agente (`VoiceAgentDefinition`) + Setup idempotente
+- **Opción elegida:** Declarar la configuración completa de Ana (`ANA_AGENT_DEFINITION`: `gemini-3.5-flash`, `eleven_flash_v2_5`, `es`, saludo inicial, system prompt y esquema de Client Tools) en código, junto a un script CLI idempotente (`npm run agent:setup`) y auto-provisión lazy si `ELEVENLABS_AGENT_ID` viene vacío.
+- **Por qué se eligió:**
+  - Cumple estrictamente el requisito de crear a Ana por código con los modelos obligatorios.
+  - Al ser idempotente (busca tools/agente existentes antes de crear), se puede ejecutar varias veces para actualizar prompt o tools sin duplicar agentes en la cuenta de ElevenLabs.
+  - Permite escalar fácilmente a múltiples agentes (ej. cobranzas, reservas) agregando nuevas definiciones.
+  - No se expuso un `POST /agents/setup` público para evitar que terceros sin autenticación muten la cuenta de ElevenLabs.
+- **Alternativas descartadas:**
+  - *Crear a Ana manualmente desde el dashboard web de ElevenLabs*: no es reproducible, no cumple "al crearla por código" y falla si otro evaluador usa una API key nueva.
+  - *Usar un SDK pesado adicional solo para 4 endpoints REST*: `fetch` nativo de Node 20+ mantiene `ElevenLabsClient` liviano, tipado y sin conflictos de versiones.
+
+### Decisión 16: Herramientas registradas independientemente vía `POST /v1/convai/tools` (`expects_response: true`)
+- **Opción elegida:** Registrar `create_incident` y `get_incident_status` como Client Tools independientes con `expects_response: true` y enlazarlas mediante `tool_ids` en `conversation_config.agent.prompt.tool_ids`.
+- **Por qué se eligió:**
+  - Es el contrato recomendado por la API actual de ElevenLabs Agents y permite reutilizar herramientas entre distintos agentes si el sistema crece.
+  - Con `expects_response: true`, Ana espera la respuesta real del backend (código `INC-XXXX`, estado actual y última nota) antes de hablarle al vecino, eliminando invenciones.
