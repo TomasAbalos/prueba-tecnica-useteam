@@ -95,8 +95,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.4** | Backend Tiempo Real & Tests: EventEmitter, WebSockets (Socket.IO) y tests unitarios/E2E | Completada |
 | **v0.5** | Agente de Voz Ana (Backend): script `agent:setup` con modelos obligatorios + endpoint `signed-url` | Completada |
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Completada |
-| **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Siguiente |
-| **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Pendiente |
+| **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Completada |
+| **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Siguiente |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Pendiente |
 
 ---
@@ -236,3 +236,24 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Opción elegida:** `httpClient` y `socketClient` soportan tanto URLs absolutas (desarrollo local y deploy separado Vercel + Render) como rutas relativas (`/api/v1` y mismo origin para Nginx reverse proxy en Docker Compose).
 - **Por qué se eligió:**
   - Permite que el mismo código fuente funcione sin cambios en 3 entornos distintos (local `vite dev`, `docker compose up` y producción en la nube).
+
+---
+
+## v0.7 — Frontend Voz (`/agents`): Integración Bidireccional con Ana (`@elevenlabs/react`)
+
+**Estado:** Completada  
+**Objetivo:** Construir la experiencia de voz bidireccional con Ana en `/agents`, conectando las Client Tools directamente con NestJS + MongoDB y mostrando transcripción y acciones reales en vivo.
+
+### Decisión 19: `<ConversationProvider>` + hooks granulares + validación defensiva en Client Tools
+- **Opción elegida:**
+  - Integración mediante `@elevenlabs/react` (`ConversationProvider`, `useConversationControls`, `useConversationStatus`, `useConversationMode`, `useConversationInput` y `useConversationClientTool`).
+  - Flujo de inicio seguro: solicitud explícita de permiso de micrófono → `GET /api/v1/agents/signed-url` → `startSession({ signedUrl, connectionType: 'websocket' })`.
+  - Módulo dedicado `useAnaClientTools` que valida/normaliza en runtime los parámetros enviados por el LLM antes de invocar `incidentsApi.create` o `incidentsApi.getById`, y maneja explícitamente el `404` para que Ana ofrezca registrar una nueva incidencia.
+- **Por qué se eligió:**
+  - Los hooks granulares evitan re-renders innecesarios al separar controles, estado de conexión y modo hablando/escuchando.
+  - Validar en runtime protege contra variaciones propias de la transcripción de voz o del LLM (por ejemplo urgencias en mayúscula o campos vacíos).
+  - La ruta `/agents` usa **code-splitting (`React.lazy`)**, manteniendo liviano el bundle inicial del tablero `/incidencias` y descargando el SDK de audio/WebRTC solo cuando se visita el agente.
+  - La arquitectura modular de `tools/` facilita sumar nuevas herramientas a Ana en el futuro (por ejemplo listar incidencias por unidad) sin modificar la UI principal.
+- **Alternativas descartadas:**
+  - *Usar `agentId` público directo sin `signedUrl`*: obligaría a dejar el agente sin autenticación en ElevenLabs.
+  - *Confiar ciegamente en los parámetros del LLM con casts `as`*: frágil frente a respuestas inesperadas en tiempo real.
