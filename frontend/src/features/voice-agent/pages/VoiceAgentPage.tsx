@@ -21,8 +21,15 @@ export function VoiceAgentPage() {
   });
 
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
+  const [streamingAgentText, setStreamingAgentText] = useState<string>('');
   const [activities, setActivities] = useState<AgentIncidentActivity[]>([]);
-  const seenEventIdsRef = useRef<Set<number>>(new Set());
+
+  // Clave compuesta `${role}:${event_id}` por sesión para no descartar respuestas
+  // de Ana que compartan número de event_id con la transcripción del vecino.
+  const seenEventKeysRef = useRef<Set<string>>(new Set());
+  const lastTypedUserMessageRef = useRef<{ text: string; at: number } | null>(
+    null,
+  );
 
   const appendSystemMessage = useCallback((text: string) => {
     setTranscript((prev) => [
@@ -37,45 +44,119 @@ export function VoiceAgentPage() {
   }, []);
 
   const appendUserTypedMessage = useCallback((text: string) => {
+    lastTypedUserMessageRef.current = { text: text.trim(), at: Date.now() };
     setTranscript((prev) => [
       ...prev,
       {
         id: `typed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'user',
-        text,
+        text: text.trim(),
         timestamp: new Date().toISOString(),
       },
     ]);
   }, []);
 
   const handleMessage = useCallback((payload: MessagePayload) => {
-    if (!payload.message?.trim()) return;
-    if (
-      typeof payload.event_id === 'number' &&
-      seenEventIdsRef.current.has(payload.event_id)
-    ) {
-      return;
-    }
+    const cleaned = payload.message?.trim();
+    if (!cleaned) return;
+
+    const role: 'agent' | 'user' = payload.role === 'agent' ? 'agent' : 'user';
+
     if (typeof payload.event_id === 'number') {
-      seenEventIdsRef.current.add(payload.event_id);
+      const eventKey = `${role}:${payload.event_id}`;
+      if (seenEventKeysRef.current.has(eventKey)) {
+        return;
+      }
+      seenEventKeysRef.current.add(eventKey);
+    }
+
+    // Evita duplicar si el usuario envió un mensaje escrito y luego llegó el eco
+    if (role === 'user' && lastTypedUserMessageRef.current) {
+      const { text, at } = lastTypedUserMessageRef.current;
+      if (text === cleaned && Date.now() - at < 4000) {
+        lastTypedUserMessageRef.current = null;
+        return;
+      }
+    }
+
+    if (role === 'agent') {
+      setStreamingAgentText('');
     }
 
     setTranscript((prev) => [
       ...prev,
       {
-        id: `msg-${payload.event_id ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        role: payload.role === 'agent' ? 'agent' : 'user',
-        text: payload.message.trim(),
+        id: `msg-${role}-${payload.event_id ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role,
+        text: cleaned,
         timestamp: new Date().toISOString(),
       },
     ]);
   }, []);
 
+  const handleAgentChatResponsePart = useCallback(
+    (part: { text?: string; type?: string }) => {
+      if (part.type === 'start') {
+        setStreamingAgentText(part.text ?? '');
+        return;
+      }
+      if (part.type === 'delta' && part.text) {
+        setStreamingAgentText((prev) => prev + part.text);
+        return;
+      }
+      if (part.type === 'stop') {
+        setStreamingAgentText((prev) => {
+          const finalText = (prev + (part.text ?? '')).trim();
+          return finalText;
+        });
+      }
+    },
+    [],
+  );
+
+  const handleDebug = useCallback((props: unknown) => {
+    if (!props || typeof props !== 'object') return;
+    const event = props as { type?: string; response?: string };
+    if (
+      event.type === 'tentative_agent_response' &&
+      typeof event.response === 'string' &&
+      event.response.trim()
+    ) {
+      setStreamingAgentText(event.response.trim());
+    }
+  }, []);
+
+  const handleAgentResponseCorrection = useCallback(
+    (correction: {
+      original_agent_response?: string;
+      corrected_agent_response?: string;
+    }) => {
+      const corrected = correction.corrected_agent_response?.trim();
+      if (!corrected) return;
+
+      setStreamingAgentText('');
+      setTranscript((prev) => {
+        const next = [...prev];
+        for (let i = next.length - 1; i >= 0; i -= 1) {
+          if (next[i].role === 'agent') {
+            next[i] = { ...next[i], text: corrected };
+            return next;
+          }
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleConnect = useCallback(() => {
+    seenEventKeysRef.current.clear();
+    setStreamingAgentText('');
     appendSystemMessage('Conectado con Ana. Ya podés hablar.');
   }, [appendSystemMessage]);
 
   const handleDisconnect = useCallback(() => {
+    setStreamingAgentText('');
     appendSystemMessage('Sesión con Ana desconectada.');
   }, [appendSystemMessage]);
 
@@ -95,7 +176,8 @@ export function VoiceAgentPage() {
   }, []);
 
   const handleClearSession = useCallback(() => {
-    seenEventIdsRef.current.clear();
+    seenEventKeysRef.current.clear();
+    setStreamingAgentText('');
     setTranscript([]);
   }, []);
 
@@ -122,6 +204,9 @@ export function VoiceAgentPage() {
 
       <ConversationProvider
         onMessage={handleMessage}
+        onAgentChatResponsePart={handleAgentChatResponsePart}
+        onAgentResponseCorrection={handleAgentResponseCorrection}
+        onDebug={handleDebug}
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
         onError={handleError}
@@ -129,6 +214,7 @@ export function VoiceAgentPage() {
         <AnaSessionWorkspace
           agentStatus={agentStatus}
           transcript={transcript}
+          streamingAgentText={streamingAgentText}
           activities={activities}
           onActivity={handleActivity}
           onSystemMessage={appendSystemMessage}

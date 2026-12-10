@@ -165,6 +165,17 @@ export class ElevenLabsClient {
           model_id: definition.ttsModelId,
           voice_id: voiceId,
         },
+        conversation: {
+          client_events: [
+            'audio',
+            'interruption',
+            'user_transcript',
+            'agent_response',
+            'agent_response_correction',
+            'internal_tentative_agent_response',
+            'agent_tool_response',
+          ],
+        },
       },
     };
   }

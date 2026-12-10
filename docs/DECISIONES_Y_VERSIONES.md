@@ -97,6 +97,7 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.6** | Frontend Core: React + Vite, Kanban `/incidencias` con drag & drop, detalle `/incidencias/:id` y tiempo real | Completada |
 | **v0.7** | Frontend Voz: pantalla `/agents` con `@elevenlabs/react`, Client Tools y transcripción en vivo | Completada |
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Completada |
+| **v0.9** | Pulido de voz: Chat en tiempo real (Audio + Texto en vivo) y verificación integral | Completada |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Siguiente |
 
 ---
@@ -280,3 +281,18 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Opción elegida:** Incluir configuraciones declarativas para Vercel (SPA rewrites) y Render (Dockerfile + healthcheck `/api/v1/health`), dejando todas las credenciales como variables de entorno externas (`sync: false`).
 - **Por qué se eligió:**
   - El acceso al micrófono del navegador para hablar con Ana exige HTTPS en cualquier dominio que no sea `localhost`; Vercel y Render proveen TLS automático.
+
+---
+
+## v0.9 — Pulido de Voz: Chat en Tiempo Real (Audio + Texto en Vivo)
+
+**Estado:** Completada  
+**Objetivo:** Garantizar que cada respuesta de Ana por audio y cada intervención del vecino aparezcan plasmadas en tiempo real en el chat, incluyendo soporte para respuestas tentativas en vivo y correcciones por interrupción.
+
+### Decisión 22: Deduplicación compuesta por rol (`${role}:${event_id}`) + `internal_tentative_agent_response`
+- **Opción elegida:**
+  - Activar explícitamente en la configuración de ElevenLabs (`conversation_config.conversation.client_events`) los eventos `user_transcript`, `agent_response`, `agent_response_correction` e `internal_tentative_agent_response`.
+  - Deduplicar por clave compuesta `${role}:${event_id}` (reiniciada en cada nueva sesión `onConnect`), mostrar una burbuja viva mientras Ana habla (`streamingAgentText`), consolidar el mensaje definitivo en `onMessage` y corregir la última burbuja si hay interrupción (`onAgentResponseCorrection`).
+- **Por qué se eligió:**
+  - En el protocolo WebSocket de ElevenLabs, las secuencias de `event_id` de `user_transcript` y `agent_response` son independientes y pueden coincidir numéricamente; deduplicar solo por `event_id` provocaba descartes silenciosos de respuestas de Ana.
+  - Mostrar texto en vivo mientras suena el audio mejora sustancialmente la accesibilidad y permite copiar o verificar códigos (`INC-XXXX`) al instante.

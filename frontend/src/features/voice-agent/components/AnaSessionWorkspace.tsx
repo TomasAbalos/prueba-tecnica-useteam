@@ -36,6 +36,7 @@ import type {
 interface AnaSessionWorkspaceProps {
   agentStatus?: AgentStatusResponse;
   transcript: TranscriptEntry[];
+  streamingAgentText: string;
   activities: AgentIncidentActivity[];
   onActivity: (activity: AgentIncidentActivity) => void;
   onSystemMessage: (text: string) => void;
@@ -46,6 +47,7 @@ interface AnaSessionWorkspaceProps {
 export function AnaSessionWorkspace({
   agentStatus,
   transcript,
+  streamingAgentText,
   activities,
   onActivity,
   onSystemMessage,
@@ -69,7 +71,7 @@ export function AnaSessionWorkspace({
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [transcript]);
+  }, [transcript, streamingAgentText]);
 
   const isConnected = status === 'connected';
   const isConnecting = status === 'connecting' || starting;
@@ -321,14 +323,15 @@ export function AnaSessionWorkspace({
       {/* Panel derecho: Transcripción en vivo + Actividad real en MongoDB */}
       <div className="flex flex-col gap-6 lg:col-span-7">
         {/* Transcripción */}
-        <section className="flex h-[390px] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <section className="flex h-[420px] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs">
           <header className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
-                Transcripción en tiempo real
+                Chat en tiempo real (Audio + Texto)
               </h3>
               <p className="text-xs text-slate-500">
-                Conversación bidireccional por voz con Ana
+                Todo lo que decís y lo que responde Ana por voz queda plasmado al
+                instante
               </p>
             </div>
             {transcript.length > 0 && !isConnected && (
@@ -339,7 +342,7 @@ export function AnaSessionWorkspace({
           </header>
 
           <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-            {transcript.length === 0 ? (
+            {transcript.length === 0 && !streamingAgentText ? (
               <div className="flex h-full flex-col items-center justify-center text-center text-xs text-slate-400">
                 <Mic className="mb-2 h-6 w-6 text-slate-300" />
                 <p className="font-medium text-slate-500">
@@ -347,46 +350,75 @@ export function AnaSessionWorkspace({
                 </p>
                 <p className="mt-1 max-w-xs">
                   Presioná "Hablar con Ana" para iniciar la llamada. Ana te va a
-                  saludar primero por voz.
+                  saludar por voz y su mensaje aparecerá acá en vivo.
                 </p>
               </div>
             ) : (
-              transcript.map((entry) => {
-                if (entry.role === 'system') {
-                  return (
-                    <div key={entry.id} className="text-center">
-                      <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-[11px] text-slate-500">
-                        {entry.text}
-                      </span>
-                    </div>
-                  );
-                }
+              <>
+                {transcript.map((entry) => {
+                  if (entry.role === 'system') {
+                    return (
+                      <div key={entry.id} className="text-center">
+                        <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-[11px] text-slate-500">
+                          {entry.text}
+                        </span>
+                      </div>
+                    );
+                  }
 
-                const isAgent = entry.role === 'agent';
-                return (
-                  <div
-                    key={entry.id}
-                    className={`flex ${isAgent ? 'justify-start' : 'justify-end'}`}
-                  >
+                  const isAgent = entry.role === 'agent';
+                  const timeLabel = new Intl.DateTimeFormat('es-AR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }).format(new Date(entry.timestamp));
+
+                  return (
                     <div
-                      className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-2xs ${
-                        isAgent
-                          ? 'rounded-tl-sm bg-violet-50 text-slate-800 ring-1 ring-violet-100'
-                          : 'rounded-tr-sm bg-indigo-600 text-white'
-                      }`}
+                      key={entry.id}
+                      className={`flex ${isAgent ? 'justify-start' : 'justify-end'}`}
                     >
-                      <span
-                        className={`mb-0.5 block text-[10px] font-semibold tracking-wide uppercase ${
-                          isAgent ? 'text-violet-600' : 'text-indigo-200'
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-2xs ${
+                          isAgent
+                            ? 'rounded-tl-sm bg-violet-50 text-slate-800 ring-1 ring-violet-100'
+                            : 'rounded-tr-sm bg-indigo-600 text-white'
                         }`}
                       >
-                        {isAgent ? 'Ana' : 'Vecino'}
-                      </span>
-                      <p className="leading-relaxed">{entry.text}</p>
+                        <div className="mb-0.5 flex items-center justify-between gap-3">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold tracking-wide uppercase ${
+                              isAgent ? 'text-violet-600' : 'text-indigo-200'
+                            }`}
+                          >
+                            {isAgent && <Volume2 className="h-3 w-3" />}
+                            {isAgent ? 'Ana' : 'Vecino'}
+                          </span>
+                          <span
+                            className={`text-[10px] ${
+                              isAgent ? 'text-slate-400' : 'text-indigo-200'
+                            }`}
+                          >
+                            {timeLabel}
+                          </span>
+                        </div>
+                        <p className="leading-relaxed">{entry.text}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {streamingAgentText && (
+                  <div className="flex justify-start">
+                    <div className="max-w-[82%] rounded-2xl rounded-tl-sm bg-violet-50/90 px-4 py-2.5 text-sm text-slate-800 shadow-2xs ring-1 ring-violet-200">
+                      <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold tracking-wide text-violet-600 uppercase">
+                        <Volume2 className="h-3 w-3 animate-pulse" />
+                        Ana · hablando en vivo
+                      </div>
+                      <p className="leading-relaxed">{streamingAgentText}</p>
                     </div>
                   </div>
-                );
-              })
+                )}
+              </>
             )}
             <div ref={transcriptEndRef} />
           </div>
