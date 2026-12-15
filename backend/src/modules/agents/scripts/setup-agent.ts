@@ -3,8 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { validateEnv } from '../../../config/env.validation';
 import { AgentsModule } from '../agents.module';
+import { AgentsService } from '../agents.service';
 import { ANA_AGENT_DEFINITION } from '../definitions/ana.definition';
-import { AgentsService } from '../services/agents.service';
 
 @Module({
   imports: [

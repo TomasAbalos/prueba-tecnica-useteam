@@ -1,9 +1,9 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ElevenLabsClient } from '../clients/elevenlabs.client';
-import { ANA_AGENT_DEFINITION } from '../definitions/ana.definition';
 import { AgentsService } from './agents.service';
+import { ElevenLabsClient } from './clients/elevenlabs.client';
+import { ANA_AGENT_DEFINITION } from './definitions/ana.definition';
 
 describe('AgentsService', () => {
   let service: AgentsService;

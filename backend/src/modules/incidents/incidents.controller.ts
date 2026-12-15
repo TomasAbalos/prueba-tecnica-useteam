@@ -15,12 +15,12 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { CreateIncidentDto } from '../dto/create-incident.dto';
-import { CreateNoteDto } from '../dto/create-note.dto';
-import { QueryIncidentsDto } from '../dto/query-incidents.dto';
-import { UpdateIncidentStatusDto } from '../dto/update-incident-status.dto';
-import { UpdateIncidentDto } from '../dto/update-incident.dto';
-import { IncidentsService } from '../services/incidents.service';
+import { CreateIncidentDto } from './dto/create-incident.dto';
+import { CreateNoteDto } from './dto/create-note.dto';
+import { QueryIncidentsDto } from './dto/query-incidents.dto';
+import { UpdateIncidentStatusDto } from './dto/update-incident-status.dto';
+import { UpdateIncidentDto } from './dto/update-incident.dto';
+import { IncidentsService } from './incidents.service';
 
 @ApiTags('Incidencias')
 @Controller('incidents')

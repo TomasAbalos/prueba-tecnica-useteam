@@ -6,17 +6,17 @@ import {
   IncidentSource,
   IncidentStatus,
   IncidentUrgency,
-} from '../enums/incident.enums';
+} from './enums/incident.enums';
 import {
   INCIDENT_EVENTS,
   IncidentCreatedEvent,
   IncidentNoteAddedEvent,
   IncidentStatusChangedEvent,
   IncidentUpdatedEvent,
-} from '../events/incident.events';
-import { IncidentsRepository } from '../repositories/incidents.repository';
-import { IncidentDocument } from '../schemas/incident.schema';
+} from './events/incident.events';
+import { IncidentsRepository } from './incidents.repository';
 import { IncidentsService } from './incidents.service';
+import { IncidentDocument } from './schemas/incident.schema';
 
 describe('IncidentsService', () => {
   let service: IncidentsService;

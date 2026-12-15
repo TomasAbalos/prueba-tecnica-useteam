@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AgentsService } from '../services/agents.service';
+import { AgentsService } from './agents.service';
 
 @ApiTags('Agente de Voz (Ana)')
 @Controller('agents')

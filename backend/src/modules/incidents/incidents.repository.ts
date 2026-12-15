@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
-import { QueryIncidentsDto } from '../dto/query-incidents.dto';
-import { IncidentStatus } from '../enums/incident.enums';
-import { Counter, CounterDocument } from '../schemas/counter.schema';
+import { QueryIncidentsDto } from './dto/query-incidents.dto';
+import { IncidentStatus } from './enums/incident.enums';
+import { Counter, CounterDocument } from './schemas/counter.schema';
 import {
   Incident,
   IncidentDocument,
   ManagementNote,
-} from '../schemas/incident.schema';
-import { normalizeIncidentCode } from '../utils/incident-code.util';
+} from './schemas/incident.schema';
+import { normalizeIncidentCode } from './utils/incident-code.util';
 
 export interface PaginatedIncidents {
   data: IncidentDocument[];

@@ -7,8 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import {
   ElevenLabsClient,
   ElevenLabsVoice,
-} from '../clients/elevenlabs.client';
-import { ANA_AGENT_DEFINITION } from '../definitions/ana.definition';
+} from './clients/elevenlabs.client';
+import { ANA_AGENT_DEFINITION } from './definitions/ana.definition';
 
 export interface ProvisionedAgentResult {
   agentId: string;

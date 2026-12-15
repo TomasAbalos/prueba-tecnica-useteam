@@ -1,24 +1,24 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CreateIncidentDto } from '../dto/create-incident.dto';
-import { CreateNoteDto } from '../dto/create-note.dto';
-import { QueryIncidentsDto } from '../dto/query-incidents.dto';
-import { UpdateIncidentStatusDto } from '../dto/update-incident-status.dto';
-import { UpdateIncidentDto } from '../dto/update-incident.dto';
-import { IncidentSource, IncidentStatus } from '../enums/incident.enums';
+import { CreateIncidentDto } from './dto/create-incident.dto';
+import { CreateNoteDto } from './dto/create-note.dto';
+import { QueryIncidentsDto } from './dto/query-incidents.dto';
+import { UpdateIncidentStatusDto } from './dto/update-incident-status.dto';
+import { UpdateIncidentDto } from './dto/update-incident.dto';
+import { IncidentSource, IncidentStatus } from './enums/incident.enums';
 import {
   INCIDENT_EVENTS,
   IncidentCreatedEvent,
   IncidentNoteAddedEvent,
   IncidentStatusChangedEvent,
   IncidentUpdatedEvent,
-} from '../events/incident.events';
+} from './events/incident.events';
 import {
   IncidentsRepository,
   PaginatedIncidents,
-} from '../repositories/incidents.repository';
-import { IncidentDocument, ManagementNote } from '../schemas/incident.schema';
-import { formatIncidentCode } from '../utils/incident-code.util';
+} from './incidents.repository';
+import { IncidentDocument, ManagementNote } from './schemas/incident.schema';
+import { formatIncidentCode } from './utils/incident-code.util';
 
 @Injectable()
 export class IncidentsService {
