@@ -1,8 +1,6 @@
-# Diagramas del Proyecto · Gestión de Incidencias & Agente de Voz Ana
+# Diagramas del proyecto
 
-Documentación visual generada a partir del código fuente real del repositorio (`backend/`, `frontend/`, `docker-compose.yml`, `render.yaml` y `docs/DECISIONES_Y_VERSIONES.md`).
-
-> Todos los diagramas están escritos en **Mermaid** para renderizarse de forma nativa en GitHub, VS Code y visores Markdown compatibles.
+Diagramas en Mermaid de la arquitectura, el modelo de datos y los flujos principales de backend, frontend y voz (se renderizan directo en GitHub y VS Code).
 
 ---
 

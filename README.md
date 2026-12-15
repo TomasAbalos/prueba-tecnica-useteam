@@ -1,231 +1,181 @@
-# Sistema de Gestión de Incidencias · Consorcio + Agente de Voz Ana
+# Gestión de Incidencias + Agente de Voz Ana
 
-Sistema Full Stack para la gestión de incidencias de un edificio de departamentos (Prueba Técnica Full Stack · **useTeam**), compuesto por:
+Sistema full stack para gestionar incidencias de un edificio de departamentos.
 
-1. **Módulo 1 — Tablero Kanban (`/incidencias` y `/incidencias/:id`)**: gestión visual en tres columnas (`Inicializado`, `En curso`, `Finalizado`), Bento Grid operativo de KPIs, drag & drop persistido en MongoDB, edición de datos extra (con soporte para limpiar campos opcionales vía `$unset`), notas de gestión, tema **Claro / Oscuro** y actualización en **tiempo real por WebSockets**.
-2. **Módulo 2 — Agente de voz Ana (`/agents`)**: asistente conversacional de voz bidireccional creado programáticamente con **ElevenLabs Agents** (`gemini-3.5-flash` + `eleven_flash_v2_5` + idioma `es`), visualizador de ondas de audio en vivo, chat sincronizado (Audio + Texto) y conexión a datos reales de MongoDB para registrar incidencias con código único (`INC-XXXX`) y consultar estados + última nota de gestión.
-
-> **Documentación complementaria:**
-> - Registro de decisiones técnicas por versiones (ADRs + auditoría QA): [docs/DECISIONES_Y_VERSIONES.md](./docs/DECISIONES_Y_VERSIONES.md)
-> - Diagramas Mermaid (arquitectura, ERD, secuencias de voz y tiempo real): [docs/DIAGRAMAS.md](./docs/DIAGRAMAS.md)
+Tiene dos módulos conectados al mismo backend y a la misma base MongoDB:
+- **`/incidencias` y `/incidencias/:id`**: tablero Kanban (`Inicializado`, `En curso`, `Finalizado`) para la administración, con drag & drop, creación manual, vista de detalle editable, notas de gestión y sincronización en tiempo real por WebSockets.
+- **`/agents`**: sección donde vecinos e inquilinos hablan por voz con **Ana** (armada con ElevenLabs Agents) para reportar una incidencia nueva y recibir su código real (`INC-XXXX`), o consultar el estado y la última nota de una ya cargada.
 
 ---
 
-## Cumplimiento de Requisitos y Puntos Extra
+## Cómo correrlo
 
-| Requisito | Estado | Detalle |
-| :--- | :---: | :--- |
-| Frontend React + Vite + TypeScript | ✅ | React 19 + Vite 6 + Tailwind CSS v4 (100% responsive + switch Claro/Oscuro) |
-| Backend NestJS + TypeScript | ✅ | API REST `/api/v1`, DTOs validados, Swagger `/api/docs`, Repository Pattern |
-| Base de datos MongoDB | ✅ | MongoDB 7 + Mongoose + contador atómico `INC-XXXX` + índices compuestos |
-| Agente de voz Ana (ElevenLabs Agents) | ✅ | Creado por código (`agent:setup`) con `gemini-3.5-flash`, `eleven_flash_v2_5`, `es` |
-| **Extra:** Docker Compose (`docker compose up`) + `.env.example` | ✅ | Multi-stage builds (`mongodb` + `backend` + `frontend` con Nginx reverse proxy) |
-| **Extra:** Tests backend (unitarios + E2E) | ✅ | `23` tests unitarios (Jest) + `6` flujos E2E (Supertest + `mongodb-memory-server`) |
-| **Extra:** Actualización en tiempo real | ✅ | `@nestjs/event-emitter` + Socket.IO (`incident:created`, `updated`, `status_changed`, `note_added`) |
-| **Extra:** Deploy listo para HTTPS | ✅ | Blueprints incluidos (`render.yaml` + `frontend/vercel.json`) |
+### Con Docker Compose (recomendado)
 
----
+Requisitos: Docker Desktop y una API key de ElevenLabs.
 
-## Inicio Rápido con Docker Compose (1 comando)
-
-### Requisitos
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- API key de ElevenLabs
-
-### Pasos
-1. Copiá el archivo de variables de entorno:
+1. Crear el archivo `.env` a partir del ejemplo:
    ```bash
    cp .env.example .env
    ```
-2. Editá `.env` y pegá tu `ELEVENLABS_API_KEY`:
+2. Cargar la `ELEVENLABS_API_KEY` en `.env`:
    ```env
-   ELEVENLABS_API_KEY=tu_api_key_de_elevenlabs
+   ELEVENLABS_API_KEY=tu_api_key
    ```
-   *(Podés dejar `ELEVENLABS_AGENT_ID` vacío: el backend crea/localiza a Ana automáticamente al iniciar la primera sesión, o podés ejecutar el script explícito abajo.)*
-3. Levantá todo el stack (**MongoDB + Backend + Frontend**):
+   Si dejás `ELEVENLABS_AGENT_ID` vacío, el backend busca o crea a Ana automáticamente la primera vez que se solicita una sesión. Si preferís crearla antes manualmente, tenés el script `agent:setup` abajo.
+3. Levantar MongoDB, backend y frontend:
    ```bash
    docker compose up --build
    ```
-4. Abrí en tu navegador:
-   - **Tablero Kanban**: http://localhost:5173/incidencias
-   - **Agente de voz Ana**: http://localhost:5173/agents
-   - **Swagger / OpenAPI**: http://localhost:3000/api/docs
-   - **Healthcheck**: http://localhost:3000/api/v1/health
 
-### Crear o actualizar el agente Ana por código (script idempotente)
-El script CLI crea (o actualiza si ya existe) las Client Tools (`create_incident`, `get_incident_status`) y el agente **Ana** con los modelos obligatorios (`gemini-3.5-flash`, `eleven_flash_v2_5`, `es`):
+Queda disponible en:
+- Tablero Kanban: `http://localhost:5173/incidencias`
+- Agente de voz Ana: `http://localhost:5173/agents`
+- Swagger de la API: `http://localhost:3000/api/docs`
+- Healthcheck: `http://localhost:3000/api/v1/health`
+
+### En local sin Docker
+
+Requisitos: Node.js 20+ y una instancia de MongoDB corriendo (local o Atlas).
+
+1. Copiar `.env.example` a `.env` en la raíz y completar `MONGODB_URI` y `ELEVENLABS_API_KEY`.
+2. Levantar el backend:
+   ```bash
+   cd backend
+   npm install
+   npm run agent:setup
+   npm run start:dev
+   ```
+3. En otra terminal, levantar el frontend:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+### Crear o actualizar a Ana por código
+
+El script crea (o actualiza si ya existe) las dos Client Tools (`create_incident` y `get_incident_status`) y el agente Ana usando los modelos pedidos (`gemini-3.5-flash`, `eleven_flash_v2_5` e idioma `es`):
 
 ```bash
-# En desarrollo local:
-cd backend
-npm run agent:setup
+# Local
+cd backend && npm run agent:setup
 
-# O dentro de Docker:
+# Dentro de Docker
 docker compose exec backend npm run agent:setup:prod
 ```
 
-Al finalizar, imprime el `ELEVENLABS_AGENT_ID` generado para fijarlo en `.env`.
+Al terminar imprime el `ELEVENLABS_AGENT_ID` para guardarlo en `.env`.
 
 ---
 
-## Desarrollo Local (sin Docker)
+## Variables de entorno
 
-### Requisitos
-- Node.js v20+
-- MongoDB local en `mongodb://localhost:27017/incidencias` (o MongoDB Atlas)
-
-### 1. Variables de entorno
-Copiá `.env.example` a `.env` en la raíz y completá `MONGODB_URI` y `ELEVENLABS_API_KEY`.
-
-### 2. Backend (NestJS)
-```bash
-cd backend
-npm install
-npm run agent:setup   # crea/actualiza a Ana por código en ElevenLabs
-npm run start:dev     # escucha en http://localhost:3000/api/v1
-```
-
-### 3. Frontend (React + Vite)
-```bash
-cd frontend
-npm install
-npm run dev           # escucha en http://localhost:5173
-```
-
----
-
-## Cómo Probar Ambos Módulos de Punta a Punta
-
-1. Abrí dos pestañas lado a lado: `http://localhost:5173/incidencias` y `http://localhost:5173/agents`.
-2. **Caso 1 — Registrar incidencia con Ana**:
-   - En `/agents`, tocá **"Hablar con Ana"**, habilitá el micrófono y decile por ejemplo: *"Hola Ana, soy Juan Pérez del 5° A y tengo una filtración de agua en el baño."*
-   - Ana pide o infiere la urgencia (`alta`), ejecuta la tool `create_incident` contra NestJS/MongoDB y te informa el número real **`INC-0001`**.
-   - En ese mismo instante, la tarjeta aparece en la columna **Inicializado** del tablero vía WebSocket (con badge `Ana` y toast de notificación).
-3. **Gestión en el tablero (`/incidencias` y `/incidencias/:id`)**:
-   - Arrastrá `INC-0001` a **En curso** (o usá el selector rápido en móvil/detalle) y recargá para verificar persistencia en MongoDB.
-   - Entrá a **Detalle →**, agregá una nota de gestión (ej. *"María (Admin): Se coordinó plomero para hoy a las 16:00"*) y editá o limpiá campos opcionales.
-4. **Caso 2 — Consultar estado con Ana**:
-   - Volvé a `/agents` y preguntale: *"Ana, tengo la incidencia INC-0001, ¿en qué estado está?"* → responde **En curso** y comparte la última nota de gestión.
-   - Probá preguntar por una inexistente (ej. `INC-9999`) → Ana informa que no existe y ofrece registrar una nueva.
-
----
-
-## Variables de Entorno
-
-| Variable | Requerida | Descripción | Ejemplo |
+| Variable | Obligatoria | Uso | Ejemplo |
 | :--- | :---: | :--- | :--- |
 | `PORT` | No | Puerto del backend NestJS | `3000` |
-| `MONGODB_URI` | Sí | URI de conexión a MongoDB | `mongodb://localhost:27017/incidencias` |
-| `CORS_ORIGIN` | No | Orígenes permitidos (separados por coma) | `http://localhost:5173` |
-| `ELEVENLABS_API_KEY` | Sí | API key privada de ElevenLabs (**solo backend**) | `sk_...` |
-| `ELEVENLABS_AGENT_ID` | No | ID de Ana generado por `agent:setup` (auto-provisiona si falta) | `agent_...` |
-| `ELEVENLABS_VOICE_ID` | No | Voz específica en español para Ana (auto-selecciona si falta) | `FGY2WhTYpPnrIDTdsKH5` |
-| `VITE_API_URL` | No | URL base de la API REST para Vite | `http://localhost:3000/api/v1` |
-| `VITE_WS_URL` | No | URL del servidor Socket.IO para Vite | `http://localhost:3000` |
+| `MONGODB_URI` | Sí | Conexión a MongoDB | `mongodb://localhost:27017/incidencias` |
+| `CORS_ORIGIN` | No | Orígenes habilitados (separados por coma) | `http://localhost:5173` |
+| `ELEVENLABS_API_KEY` | Sí | API key de ElevenLabs (solo la usa el backend) | `sk_...` |
+| `ELEVENLABS_AGENT_ID` | No | ID del agente Ana (se autogenera si está vacío) | `agent_...` |
+| `ELEVENLABS_VOICE_ID` | No | Voz puntual en español (si falta, elige una automáticamente) | `FGY2WhTYpPnrIDTdsKH5` |
+| `VITE_API_URL` | No | URL base de la API para el frontend | `http://localhost:3000/api/v1` |
+| `VITE_WS_URL` | No | URL de Socket.IO para el frontend | `http://localhost:3000` |
 
 ---
 
-## Endpoints de la API REST (`/api/v1`)
+## Flujo para probarlo
 
-Documentación interactiva disponible en **`/api/docs`** (Swagger).
+1. Abrir `/incidencias` y `/agents` en dos pestañas.
+2. En `/agents`, tocar **Hablar con Ana**, aceptar el micrófono y contar un problema (por ejemplo: *"Hola Ana, soy Juan Pérez del 5° A y tengo una filtración de agua en el baño"*).
+3. Ana consulta o infiere la urgencia, registra la incidencia en MongoDB y devuelve el código real (`INC-0001`). La tarjeta aparece sola en la columna **Inicializado** del tablero sin recargar la página.
+4. Arrastrar `INC-0001` a **En curso** (en celular se puede mover con el selector de la tarjeta), entrar al detalle (`/incidencias/INC-0001`), cargar una nota de gestión y editar o borrar cualquier campo opcional.
+5. Volver a `/agents` y preguntarle a Ana por `INC-0001`: informa el estado actual y la última nota cargada. Si se pregunta por un código que no existe (`INC-9999`), avisa y ofrece cargar una nueva.
 
-| Método | Ruta | Descripción |
+---
+
+## API REST (`/api/v1`)
+
+La documentación interactiva queda expuesta en `/api/docs`.
+
+| Método | Endpoint | Qué hace |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/health` | Healthcheck del servicio y estado real de conexión a MongoDB |
-| `POST` | `/api/v1/incidents` | Crear incidencia en estado `inicializado` con código atómico `INC-XXXX` |
-| `GET` | `/api/v1/incidents` | Listar incidencias con filtros (`status`, `urgency`, `source`, `search`) y paginación (`page`, `limit`) |
-| `GET` | `/api/v1/incidents/:id` | Consultar detalle por código (`INC-0042`, `inc 42`, `42`) o `_id` |
-| `PATCH` | `/api/v1/incidents/:id` | Editar datos extra (`unit`, `reporterName`, `reason`, `urgency`, `assignedTo`, `category`, `reporterPhone`, `reporterEmail`; `""` limpia campos opcionales) |
-| `PATCH` | `/api/v1/incidents/:id/status` | Cambiar estado (`inicializado`, `en_curso`, `finalizado`) |
-| `POST` | `/api/v1/incidents/:id/notes` | Agregar nota de gestión (`author`, `content`, `nextSteps?`) |
-| `GET` | `/api/v1/agents/status` | Metadatos seguros del agente Ana (modelos, idioma, estado de configuración) |
-| `GET` | `/api/v1/agents/signed-url` | Genera una `signed_url` temporal de ElevenLabs sin exponer la API key |
+| `GET` | `/api/v1/health` | Verifica el servidor y la conexión con MongoDB |
+| `POST` | `/api/v1/incidents` | Crea una incidencia en `inicializado` con código secuencial `INC-XXXX` |
+| `GET` | `/api/v1/incidents` | Lista incidencias con filtros (`status`, `urgency`, `source`, `search`) y paginación |
+| `GET` | `/api/v1/incidents/:id` | Busca por código (`INC-0042`, `inc 42`, `42`) o por `_id` de MongoDB |
+| `PATCH` | `/api/v1/incidents/:id` | Edita campos y datos extra (enviar `""` limpia campos opcionales con `$unset`) |
+| `PATCH` | `/api/v1/incidents/:id/status` | Cambia el estado (`inicializado`, `en_curso`, `finalizado`) |
+| `POST` | `/api/v1/incidents/:id/notes` | Agrega una nota de gestión (`author`, `content`, `nextSteps`) |
+| `GET` | `/api/v1/agents/status` | Devuelve modelos e idioma configurados de Ana sin exponer credenciales |
+| `GET` | `/api/v1/agents/signed-url` | Pide una `signed_url` temporal a ElevenLabs para abrir la sesión de voz |
 
 ---
 
-## Tests (Backend)
+## Tests
 
 ```bash
 cd backend
 
-# 23 tests unitarios (IncidentsService, AgentsService, EventsGateway, HealthController y normalizador de voz)
+# 23 tests unitarios (servicios, normalizador de códigos, gateway WS y módulo ElevenLabs)
 npm test
 
-# 6 flujos E2E completos (Supertest + MongoDB 7 real en memoria con mongodb-memory-server)
+# 6 tests E2E contra un MongoDB 7 real en memoria (Supertest + mongodb-memory-server)
 npm run test:e2e
 ```
 
 ---
 
-## Arquitectura y Decisiones Técnicas
+## Decisiones técnicas y arquitectura
 
-### Arquitectura General
-Se eligió un **Monolito Modular Orientado a Eventos** en el backend (NestJS) y una arquitectura **Feature-Based** en el frontend (React + Vite), evitando la sobre-ingeniería de microservicios pero manteniendo fronteras limpias que facilitan escalar el sistema:
+### Por qué elegí cada librería
 
-```text
-Frontend (React + Vite · Feature-Based)
-  ├── /incidencias & /incidencias/:id  ──HTTP/WS──► Backend NestJS (Monolito Modular)
-  └── /agents (ElevenLabs React SDK)   ──WSS──────► ElevenLabs Agents (Ana)
-          └─ Client Tools (create_incident / get_incident_status) ──HTTP──► NestJS ──► MongoDB 7
+- **ODM — Mongoose (`@nestjs/mongoose`)**: tiene soporte directo en NestJS, permite declarar índices compuestos y subdocumentos embebidos (`notes[]`) sin fricción, y resuelve muy bien el contador secuencial atómico de códigos `INC-XXXX` usando `findOneAndUpdate` con `$inc` en una colección `counters`. Descarté Prisma porque en MongoDB todavía es más rígido con `$inc`/`$unset` y subdocumentos embebidos. Encapsulé las queries en `IncidentsRepository` para que `IncidentsService` no dependa directo de Mongoose y sea fácil de testear con mocks.
+- **UI — Tailwind CSS v4 + `lucide-react`**: preferí evitar librerías pesadas como MUI o Ant Design para tener control total del layout del Kanban y de la pantalla de voz, manteniendo el CSS final liviano (~7 KB gzip). Armé los componentes base en `src/shared/ui/` sobre variables CSS semánticas (`index.css`), lo que simplificó sumar el switch de tema Claro/Oscuro y adaptar el diseño a celular, tablet y escritorio (sidebar fija en desktop, drawer y barra inferior en móvil).
+- **Estado — TanStack Query + Zustand**: como casi todo el estado vive en el backend, TanStack Query resuelve caché, loading/errores, optimistic updates con rollback al mover tarjetas y sincronización con WebSockets (desactivando reintentos automáticos en respuestas `4xx`). Para el estado puramente de interfaz (filtros del tablero, toasts y tema) usé Zustand en lugar de Redux Toolkit, que hubiese agregado bastante código innecesario para este alcance.
+- **Drag & Drop — `@dnd-kit/core`**: funciona bien con React 19 y `StrictMode`, a diferencia de `react-beautiful-dnd` que está deprecada. Lo configuré con `PointerSensor` (`distance: 6`) y `DragOverlay`, separando la zona arrastrable del footer de cada tarjeta para no anidar enlaces dentro de elementos con `role="button"`. En pantallas chicas se suma un selector de estado por tarjeta para no tener que arrastrar haciendo scroll.
 
-Flujo interno en Backend (NestJS):
-  DTO + ValidationPipe → Controller → Service → Repository → MongoDB
-                                         │
-                                    EventEmitter2 (eventos de dominio)
-                                         ├──► EventsGateway (Socket.IO tiempo real)
-                                         └──► [Futuro] WhatsApp / Email / Webhooks
-```
+### Cómo está armado el sistema y por qué
 
-### Elección de Librerías (Justificación)
+- **Backend modular desacoplado por eventos**: en lugar de dividir esto en microservicios sin necesidad, armé un backend modular en NestJS (`incidents`, `agents`, `events`, `health`). `IncidentsService` no conoce a Socket.IO: solo emite eventos internos con `@nestjs/event-emitter` (`incident.created`, `incident.status_changed` con estado anterior y nuevo, `incident.updated`, `incident.note_added`). `EventsGateway` escucha esos eventos y avisa al tablero por WebSocket. Si mañana hay que mandar un WhatsApp o un mail cuando cambia una incidencia (el esquema ya guarda `reporterPhone`), basta con sumar otro listener de esos eventos sin tocar `IncidentsService`. Si el backend escala a varias instancias, `SocketIoAdapter` ya centraliza la configuración para enchufar `@socket.io/redis-adapter`.
+- **Seguridad y Client Tools en ElevenLabs**: la API key de ElevenLabs nunca sale del backend; el frontend pide una `signed_url` temporal a `/api/v1/agents/signed-url`. Para conectar a Ana con MongoDB elegí **Client Tools** en `@elevenlabs/react` en lugar de webhooks desde los servidores de ElevenLabs: de esta forma funciona igual en `localhost`, en `docker compose up` y en producción, sin depender de ngrok ni exponer puertos locales. Además, `normalizeIncidentCode` acepta variantes de transcripción de voz como `"42"`, `"inc 42"` o `"INC-0042"`.
+- **Chat en vivo + visualizador de audio**: en `/agents` el chat muestra en tiempo real lo que dice el vecino y lo que responde Ana (usando deduplicación por `${role}:${event_id}`, respuestas tentativas y correcciones por interrupción), acompañado por un `<canvas>` conectado directo a `getInputByteFrequencyData()` y `getOutputByteFrequencyData()` del SDK. La ruta `/agents` carga con `React.lazy` para que el bundle de audio no penalice la carga del tablero.
+- **Acceso directo a ambas rutas**: dejé `/incidencias` y `/agents` sin pantalla de login para que sea rápido probar ambos flujos de punta a punta. La separación por features y el `httpClient` centralizado dejan el terreno armado si en producción se quiere sumar JWT y roles (`admin` / `vecino`).
 
-| Categoría | Elección | Por qué se eligió | Alternativas descartadas |
-| :--- | :--- | :--- | :--- |
-| **ODM (MongoDB)** | **Mongoose** (`@nestjs/mongoose`) + Repository Pattern | Integración nativa con NestJS, índices compuestos declarativos, subdocumentos embebidos (`notes[]`) y soporte directo para `$inc` atómico (`counters`) evitando colisiones en `INC-XXXX`. Encapsularlo en `IncidentsRepository` facilita tests unitarios. | *Prisma* (más limitado en MongoDB para `$inc`, `$unset` y subdocumentos) y *driver nativo* (exceso de boilerplate). |
-| **UI y Estilos** | **Tailwind CSS v4** + `lucide-react` + Design Tokens CSS | Bundle muy liviano (`~7 KB` CSS gzip), diseño **Bento Grid & Editorial limpio**, 100% responsive (sidebar fija en desktop + drawer/bottom-bar en móvil) y switch **Claro / Oscuro** desde variables CSS semánticas en `index.css`. | *MUI / Ant Design* (bundles más pesados y estética rígida para personalizar un Kanban + estudio de voz). |
-| **Manejo de Estado** | **TanStack Query** + **Zustand** | Separación clara entre **server state** (TanStack Query: caché, optimistic updates con rollback en drag & drop, sync con Socket.IO, sin reintentos en `4xx`) y **client UI state** (Zustand: filtros, tema y toasts). | *Redux Toolkit* (boilerplate innecesario cuando la mayoría del estado vive en MongoDB). |
-| **Drag & Drop** | **`@dnd-kit/core`** | Estándar moderno compatible con React 19 y `StrictMode`, liviano y accesible. Se combina con `PointerSensor` (`distance: 6`) y `DragOverlay` sin anidar elementos interactivos, más selector rápido de estado en móvil y detalle. | *`react-beautiful-dnd`* (deprecada por Atlassian). |
-
-### Decisiones Clave del Agente de Voz Ana y Escalabilidad
-- **Token Broker (`signed_url`)**: `ELEVENLABS_API_KEY` vive exclusivamente en el backend; el frontend pide `GET /api/v1/agents/signed-url` para abrir la sesión WebSocket.
-- **Client Tools en vez de Server Webhooks**: `create_incident` y `get_incident_status` se ejecutan desde `@elevenlabs/react` contra nuestra API REST real, funcionando igual en `localhost`, `docker compose up` y producción sin túneles como ngrok.
-- **Audio + Chat en tiempo real + Ondas `<canvas>`**: se activaron `internal_tentative_agent_response` y `agent_response_correction` con deduplicación compuesta (`${role}:${event_id}`), junto a un visualizador de frecuencias nativo conectado a `getOutputByteFrequencyData()` / `getInputByteFrequencyData()`.
-- **Normalización tolerante a voz**: `normalizeIncidentCode` interpreta `"42"`, `"inc 42"` o `"INC-0042"` como `"INC-0042"`.
-- **Code-splitting (`React.lazy`)**: el SDK de voz solo se descarga al entrar en `/agents`, manteniendo liviano `/incidencias`.
-- **Escalabilidad (WhatsApp, RBAC y multi-instancia)**:
-  - *Notificaciones futuras (WhatsApp / Email)*: `IncidentsService` emite eventos de dominio (`incident.status_changed` con `previousStatus` y `newStatus`) y el esquema ya guarda `reporterPhone`; sumar WhatsApp es agregar un listener `@OnEvent` sin tocar `IncidentsService` (Open/Closed).
-  - *Roles / Autenticación*: se omitió login deliberadamente para agilizar la evaluación; las rutas separadas (`/incidencias` vs `/agents`) y `httpClient.ts` centralizado permiten añadir JWT + RBAC (`ADMIN` / `VECINO`) en una sola capa.
-  - *Escalado horizontal*: backend stateless y `SocketIoAdapter` listo para conectar `@socket.io/redis-adapter`.
+Si querés ver el historial detallado de cómo se fue tomando cada decisión versión por versión y los diagramas de arquitectura:
+- [docs/DECISIONES_Y_VERSIONES.md](./docs/DECISIONES_Y_VERSIONES.md)
+- [docs/DIAGRAMAS.md](./docs/DIAGRAMAS.md)
 
 ---
 
-## Estructura del Proyecto
+## Estructura del repositorio
 
 ```text
 .
 ├── backend/
 │   ├── src/
-│   │   ├── common/filters/      # GlobalExceptionFilter (HTTP + Mongoose)
-│   │   ├── config/              # env.validation.ts y cors.util.ts
+│   │   ├── common/filters/      # GlobalExceptionFilter (HTTP y errores de Mongoose)
+│   │   ├── config/              # Validación de variables de entorno y CORS
 │   │   └── modules/
 │   │       ├── agents/          # agents.{module,controller,service}.ts, clients/, definitions/, scripts/
-│   │       ├── events/          # events.{module,gateway}.ts, adapters/socket-io.adapter.ts
-│   │       ├── health/          # health.{module,controller}.ts (check real de MongoDB)
+│   │       ├── events/          # events.{module,gateway}.ts y adapters/socket-io.adapter.ts
+│   │       ├── health/          # health.{module,controller}.ts
 │   │       └── incidents/       # incidents.{module,controller,service,repository}.ts, dto/, schemas/, enums/, events/, utils/
-│   ├── test/                    # Suite E2E (Supertest + mongodb-memory-server)
+│   ├── test/                    # Tests E2E con Supertest y mongodb-memory-server
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── app/                 # App.tsx (Router, QueryClient, lazy routes) y Layout.tsx (Sidebar + Drawer)
-│   │   ├── shared/              # httpClient, socketClient, themeStore, toastStore y primitivos UI
+│   │   ├── app/                 # App.tsx y Layout.tsx
+│   │   ├── shared/              # httpClient, socketClient, stores (theme/toast) y UI base
 │   │   └── features/
-│   │       ├── incidents/       # Bento KPIs, Kanban, Cards, CreateModal, DetailPage, hooks y realtime
-│   │       └── voice-agent/     # /agents, AudioWaveformVisualizer (<canvas>), Client Tools y chat en vivo
-│   ├── nginx.conf               # SPA fallback, gzip + reverse proxy /api y /socket.io
-│   ├── vercel.json              # SPA rewrites para Vercel
+│   │       ├── incidents/       # Tablero Kanban, KPIs, cards, modal, detalle, hooks y realtime
+│   │       └── voice-agent/     # Pantalla /agents, Client Tools, chat en vivo y visualizador de ondas
+│   ├── nginx.conf               # SPA fallback, gzip y proxy para /api y /socket.io
+│   ├── vercel.json              # Rewrites SPA para Vercel
 │   └── Dockerfile
 ├── docs/
-│   ├── DECISIONES_Y_VERSIONES.md  # Bitácora ADR completa por versiones + auditoría QA
-│   └── DIAGRAMAS.md               # Diagramas Mermaid de arquitectura, ERD y secuencias
+│   ├── DECISIONES_Y_VERSIONES.md
+│   └── DIAGRAMAS.md
 ├── docker-compose.yml
 ├── render.yaml
 └── .env.example
@@ -233,12 +183,10 @@ Flujo interno en Backend (NestJS):
 
 ---
 
-## Deploy en Producción (HTTPS)
+## Deploy (HTTPS)
 
-> **Importante**: los navegadores exigen **HTTPS** (o `localhost`) para habilitar el micrófono.
+Para usar el micrófono fuera de `localhost` el navegador exige HTTPS. El repo deja los archivos base listos:
 
-1. **Base de datos (MongoDB Atlas)**: crear un cluster gratuito M0 y copiar la URI en `MONGODB_URI`.
-2. **Backend (Render)**: importar el repositorio (detecta `render.yaml` + `backend/Dockerfile`) y cargar `MONGODB_URI`, `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` y `CORS_ORIGIN=https://<tu-frontend>.vercel.app`.
-3. **Frontend (Vercel)**: importar la carpeta `frontend/` (`vercel.json` ya configurado) con:
-   - `VITE_API_URL=https://<tu-backend>.onrender.com/api/v1`
-   - `VITE_WS_URL=https://<tu-backend>.onrender.com`
+1. **MongoDB Atlas**: crear un cluster M0 y tomar la URI para `MONGODB_URI`.
+2. **Backend (Render)**: importar el repo usando `render.yaml` (`backend/Dockerfile`) y setear `MONGODB_URI`, `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` y `CORS_ORIGIN=https://<tu-frontend>.vercel.app`.
+3. **Frontend (Vercel)**: desplegar la carpeta `frontend/` (`vercel.json` incluido) con `VITE_API_URL=https://<tu-backend>.onrender.com/api/v1` y `VITE_WS_URL=https://<tu-backend>.onrender.com`.
