@@ -1,28 +1,29 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ana';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700 focus-visible:outline-indigo-600 disabled:bg-indigo-300',
+    'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)] hover:bg-[var(--accent-ink-hover)] disabled:opacity-45',
   secondary:
-    'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:opacity-50',
+    'border border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45',
   ghost:
-    'text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50',
+    'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-45',
   danger:
-    'bg-rose-600 text-white shadow-xs hover:bg-rose-700 focus-visible:outline-rose-600 disabled:bg-rose-300',
+    'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-45',
+  ana: 'border border-[var(--ana-border)] bg-[var(--ana-bg)] text-[var(--ana-fg)] hover:opacity-90 disabled:opacity-45',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-5 py-2.5 text-sm',
+  md: 'px-4 py-2.5 text-xs sm:text-sm',
+  lg: 'px-5 py-3 text-sm',
 };
 
 const BASE_CLASSES =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed';
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ana-fg)] disabled:cursor-not-allowed';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;

@@ -37,19 +37,23 @@ export function CreateIncidentModal({
     event.preventDefault();
     if (!unit.trim() || !reporterName.trim() || !reason.trim()) return;
 
-    await createMutation.mutateAsync({
-      unit: unit.trim(),
-      reporterName: reporterName.trim(),
-      reason: reason.trim(),
-      urgency,
-      source: 'web',
-      assignedTo: assignedTo.trim() || undefined,
-      category: category.trim() || undefined,
-      reporterPhone: reporterPhone.trim() || undefined,
-    });
+    try {
+      await createMutation.mutateAsync({
+        unit: unit.trim(),
+        reporterName: reporterName.trim(),
+        reason: reason.trim(),
+        urgency,
+        source: 'web',
+        assignedTo: assignedTo.trim() || undefined,
+        category: category.trim() || undefined,
+        reporterPhone: reporterPhone.trim() || undefined,
+      });
 
-    resetForm();
-    onClose();
+      resetForm();
+      onClose();
+    } catch {
+      // El error ya se notifica al usuario mediante el toast de useCreateIncident
+    }
   };
 
   return (
@@ -57,32 +61,41 @@ export function CreateIncidentModal({
       open={open}
       onClose={onClose}
       title="Nueva incidencia"
-      description="Se creará en estado Inicializado con un código secuencial único."
+      description="Se registrará en estado Inicializado con código secuencial único."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+            <label
+              htmlFor="create-incident-unit"
+              className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]"
+            >
               Unidad / Departamento *
             </label>
             <input
+              id="create-incident-unit"
               type="text"
               required
+              maxLength={50}
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               placeholder="Ej. 5° A"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="editorial-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+            <label
+              htmlFor="create-incident-urgency"
+              className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]"
+            >
               Urgencia *
             </label>
             <select
+              id="create-incident-urgency"
               value={urgency}
               onChange={(e) => setUrgency(e.target.value as IncidentUrgency)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="editorial-input px-3.5 py-2.5 text-sm"
             >
               <option value="baja">Baja</option>
               <option value="media">Media</option>
@@ -92,75 +105,100 @@ export function CreateIncidentModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
+          <label
+            htmlFor="create-incident-reporter"
+            className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]"
+          >
             Vecino que reporta *
           </label>
           <input
+            id="create-incident-reporter"
             type="text"
             required
+            maxLength={120}
             value={reporterName}
             onChange={(e) => setReporterName(e.target.value)}
             placeholder="Ej. Juan Pérez"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            className="editorial-input px-3.5 py-2.5 text-sm"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
+          <label
+            htmlFor="create-incident-reason"
+            className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]"
+          >
             Motivo / Descripción del problema *
           </label>
           <textarea
+            id="create-incident-reason"
             required
+            maxLength={1000}
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Ej. Filtración de agua en el baño principal..."
-            className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            className="editorial-input resize-none px-3.5 py-2.5 text-sm"
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-soft)] pt-4 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label
+              htmlFor="create-incident-category"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]"
+            >
               Categoría (opcional)
             </label>
             <input
+              id="create-incident-category"
               type="text"
+              maxLength={80}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder="Plomería"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="editorial-input px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label
+              htmlFor="create-incident-assigned"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]"
+            >
               Responsable (opcional)
             </label>
             <input
+              id="create-incident-assigned"
               type="text"
+              maxLength={120}
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               placeholder="Carlos Gómez"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="editorial-input px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label
+              htmlFor="create-incident-phone"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]"
+            >
               Teléfono (opcional)
             </label>
             <input
+              id="create-incident-phone"
               type="text"
+              maxLength={40}
               value={reporterPhone}
               onChange={(e) => setReporterPhone(e.target.value)}
               placeholder="+54 9 11..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="editorial-input px-3 py-2 text-sm"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+        <div className="flex flex-col-reverse gap-2 border-t border-[var(--border-soft)] pt-4 sm:flex-row sm:items-center sm:justify-end">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancelar
           </Button>

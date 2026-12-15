@@ -14,11 +14,16 @@ import type {
 export function VoiceAgentPage() {
   const addToast = useToastStore((s) => s.addToast);
 
-  const { data: agentStatus } = useQuery({
+  const { data: agentStatus, error: agentStatusQueryError } = useQuery({
     queryKey: ['agent-status'],
     queryFn: agentsApi.getStatus,
     staleTime: 30_000,
   });
+
+  const agentStatusError =
+    agentStatusQueryError instanceof Error
+      ? agentStatusQueryError.message
+      : null;
 
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [streamingAgentText, setStreamingAgentText] = useState<string>('');
@@ -157,7 +162,7 @@ export function VoiceAgentPage() {
 
   const handleDisconnect = useCallback(() => {
     setStreamingAgentText('');
-    appendSystemMessage('Sesión con Ana desconectada.');
+    appendSystemMessage('Llamada con Ana finalizada.');
   }, [appendSystemMessage]);
 
   const handleError = useCallback(
@@ -182,25 +187,38 @@ export function VoiceAgentPage() {
   }, []);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+    <div className="space-y-7">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <Link
             to="/incidencias"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Volver al tablero de incidencias
+            Volver al tablero
           </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+          <p className="mt-2 text-[11px] font-semibold tracking-widest text-[var(--ana-fg)] uppercase">
+            ElevenLabs Agents · Voz Bidireccional
+          </p>
+          <h1 className="editorial-title mt-1 text-2xl font-extrabold text-[var(--ink-primary)] sm:text-3xl">
             Atención al vecino por voz
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
             Hablá con Ana para registrar una nueva incidencia o consultar el
             estado real de un reporte existente.
           </p>
         </div>
-      </div>
+
+        {agentStatus && (
+          <div className="flex w-fit flex-wrap items-center gap-2 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3.5 py-2 font-mono text-[11px] text-[var(--ink-secondary)]">
+            <span>{agentStatus.models.llm}</span>
+            <span className="text-[var(--ink-muted)]">·</span>
+            <span>{agentStatus.models.tts}</span>
+            <span className="text-[var(--ink-muted)]">·</span>
+            <span>{agentStatus.language.toUpperCase()}</span>
+          </div>
+        )}
+      </header>
 
       <ConversationProvider
         onMessage={handleMessage}
@@ -213,6 +231,7 @@ export function VoiceAgentPage() {
       >
         <AnaSessionWorkspace
           agentStatus={agentStatus}
+          agentStatusError={agentStatusError}
           transcript={transcript}
           streamingAgentText={streamingAgentText}
           activities={activities}

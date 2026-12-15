@@ -109,9 +109,9 @@ Documentación interactiva disponible en **`/api/docs`** (Swagger).
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/health` | Healthcheck del servicio |
+| `GET` | `/api/v1/health` | Healthcheck del servicio y conexión a MongoDB |
 | `POST` | `/api/v1/incidents` | Crear incidencia en estado `inicializado` con código atómico `INC-XXXX` |
-| `GET` | `/api/v1/incidents` | Listar incidencias con filtros (`status`, `urgency`, `search`) y paginación (`page`, `limit`) |
+| `GET` | `/api/v1/incidents` | Listar incidencias con filtros (`status`, `urgency`, `source`, `search`) y paginación (`page`, `limit`) |
 | `GET` | `/api/v1/incidents/:id` | Consultar detalle por código (`INC-0042`, `inc 42`, `42`) o `_id` |
 | `PATCH` | `/api/v1/incidents/:id` | Editar datos de la incidencia y campos extra (`assignedTo`, `category`, `reporterPhone`, etc.) |
 | `PATCH` | `/api/v1/incidents/:id/status` | Cambiar estado (`inicializado`, `en_curso`, `finalizado`) |
@@ -143,25 +143,27 @@ El registro completo de decisiones arquitectónicas versión por versión (ADRs 
 - **Por qué**: integración nativa con NestJS, esquemas con índices compuestos (`{ status: 1, createdAt: -1 }`, `{ urgency: 1, status: 1 }`, `{ unit: 1, createdAt: -1 }`), subdocumentos embebidos para `notes[]`, y soporte directo de operaciones atómicas `$inc` sobre la colección `counters` para garantizar códigos secuenciales `INC-0001` sin colisiones bajo concurrencia.
 - **Escalabilidad**: encapsular las queries en `IncidentsRepository` desacopla la lógica de negocio del ODM y simplifica los tests unitarios.
 
-### 2. UI: Tailwind CSS v4 + `lucide-react` + primitivos propios
-- **Por qué**: bundle muy liviano, control visual total sobre el Kanban y la consola de voz, sin arrastrar librerías pesadas como MUI o Ant Design. Los componentes base (`Badge`, `Button`, `Modal`, `ToastContainer`) viven centralizados en `src/shared/ui/`.
+### 2. UI: Tailwind CSS v4 + `lucide-react` + Design Tokens Bento Grid & Editorial
+- **Por qué**: bundle muy liviano, control visual total sobre el Kanban y la consola de voz, sin arrastrar librerías pesadas como MUI o Ant Design. Los primitivos (`Badge`, `Button`, `Modal`, `ToastContainer`, `ErrorBoundary`) viven centralizados en `src/shared/ui/` sobre variables CSS semánticas que habilitan **Editorial Claro / Oscuro** y diseño **100% responsive** (sidebar fija en desktop + drawer y barra inferior en móvil).
 
 ### 3. Manejo de Estado: TanStack Query + Zustand
-- **Por qué**: separación limpia entre **server state** (`@tanstack/react-query`: caché, loading/error, optimistic updates con rollback en el drag & drop y sincronización con Socket.IO) y **client UI state** (`Zustand`: filtros activos del tablero y notificaciones en vivo), evitando el boilerplate de Redux Toolkit.
+- **Por qué**: separación limpia entre **server state** (`@tanstack/react-query`: caché, loading/error, optimistic updates con rollback en el drag & drop y sincronización con Socket.IO) y **client UI state** (`Zustand`: filtros activos, tema claro/oscuro y notificaciones en vivo), evitando el boilerplate de Redux Toolkit.
 
 ### 4. Drag & Drop: `@dnd-kit/core`
-- **Por qué**: estándar moderno en React 18/19, liviano, accesible y compatible con `StrictMode` (a diferencia de la deprecada `react-beautiful-dnd`). Se combina con `PointerSensor` (`distance: 6`) y `DragOverlay` para no interferir con los clics hacia el detalle, además de ofrecer un selector de estado directo en `/incidencias/:id`.
+- **Por qué**: estándar moderno en React 18/19, liviano, accesible y compatible con `StrictMode` (a diferencia de la deprecada `react-beautiful-dnd`). Se combina con `PointerSensor` (`distance: 6`) y `DragOverlay` para no interferir con los clics hacia el detalle, además de ofrecer un selector rápido de estado en móvil y en `/incidencias/:id`.
 
 ### 5. Agente de Voz Ana: Client Tools + `signed_url` + Normalización tolerante a voz
 - **Seguridad**: el frontend solicita `GET /api/v1/agents/signed-url` al backend NestJS; `ELEVENLABS_API_KEY` jamás llega al navegador.
 - **Client Tools (`@elevenlabs/react`)**: Ana ejecuta `create_incident` y `get_incident_status` a través del cliente contra nuestra API REST real. Esto permite que funcione **100% en `localhost`, Docker Compose y producción** sin túneles externos (como ngrok) y usando siempre datos reales de MongoDB.
+- **Audio + Chat en tiempo real + Ondas `<canvas>`**: se muestran respuestas en vivo mientras Ana habla junto a un visualizador de frecuencias reactivo nativo (`AudioWaveformVisualizer`).
 - **Robustez para voz**: el backend normaliza entradas transcritas como `"42"`, `"inc 42"` o `"INC-0042"` al formato oficial `INC-0042` antes de buscar en MongoDB.
 - **Performance**: `/agents` se carga con `React.lazy`, manteniendo el bundle inicial de `/incidencias` liviano.
 
-### 6. Arquitectura Orientada a Eventos (Escalabilidad para WhatsApp / Email / Multi-instancia)
+### 6. Arquitectura Orientada a Eventos y Escalabilidad (WhatsApp / RBAC / Multi-instancia)
 - `IncidentsService` **no** conoce a WebSockets ni a canales externos: solo emite eventos de dominio tipados (`incident.created`, `incident.updated`, `incident.status_changed` con `previousStatus`/`newStatus`, `incident.note_added`) vía `@nestjs/event-emitter`.
 - `EventsGateway` (Socket.IO) es el primer consumidor de esos eventos.
-- **Cómo sumar notificaciones por WhatsApp mañana**: el esquema `Incident` ya contempla `reporterPhone` y existe la interfaz común `NotificationChannel` (`backend/src/common/interfaces/notification-channel.interface.ts`). Agregar un módulo de WhatsApp/Email consiste únicamente en crear un listener `@OnEvent('incident.status_changed')` sin modificar `IncidentsService` (Principio Open/Closed).
+- **Cómo sumar notificaciones por WhatsApp mañana**: el esquema `Incident` ya contempla `reporterPhone` y el evento `incident.status_changed` entrega `previousStatus` y `newStatus`. Agregar un módulo de WhatsApp/Email consiste únicamente en crear un listener `@OnEvent('incident.status_changed')` sin modificar `IncidentsService` (Principio Open/Closed).
+- **Acceso directo y futuro RBAC**: se omitió login deliberadamente para agilizar la evaluación de `/incidencias` y `/agents`; la separación por rutas/módulos y el cliente HTTP centralizado (`httpClient.ts`) permiten sumar JWT + roles (`ADMIN` / `VECINO`) sin refactorizar el dominio.
 - **Escalado horizontal**: `SocketIoAdapter` centraliza la configuración de Socket.IO y sirve como punto único para enchufar `@socket.io/redis-adapter` si se despliegan múltiples réplicas del backend.
 
 ---
@@ -172,27 +174,28 @@ El registro completo de decisiones arquitectónicas versión por versión (ADRs 
 .
 ├── backend/
 │   ├── src/
-│   │   ├── common/          # Filtro global de excepciones e interfaz NotificationChannel
-│   │   ├── config/          # Validación de variables de entorno al arranque
+│   │   ├── common/          # Filtro global de excepciones HTTP/Mongoose
+│   │   ├── config/          # Validación de variables de entorno y CORS
 │   │   └── modules/
 │   │       ├── agents/      # ElevenLabsClient, definición de Ana, signed-url y script agent:setup
 │   │       ├── events/      # SocketIoAdapter y EventsGateway (@OnEvent -> WebSockets)
-│   │       ├── health/      # Healthcheck /api/v1/health
+│   │       ├── health/      # Healthcheck /api/v1/health (con verificación real de MongoDB)
 │   │       └── incidents/   # Controller, Service, Repository, Schemas, DTOs, Eventos y Utils
 │   ├── test/                # Suite E2E (Supertest + mongodb-memory-server)
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── app/             # Router, Layout, QueryClientProvider y code-splitting
-│   │   ├── shared/          # httpClient, socketClient, toastStore y primitivos UI
+│   │   ├── app/             # Router, Layout responsive (Sidebar + Drawer), QueryClient y code-splitting
+│   │   ├── shared/          # httpClient, socketClient, themeStore, toastStore y primitivos UI
 │   │   └── features/
-│   │       ├── incidents/   # Kanban, Cards, CreateModal, DetailPage, hooks y realtime
-│   │       └── voice-agent/ # Pantalla /agents, Client Tools modulares y transcripción en vivo
-│   ├── nginx.conf           # SPA fallback + reverse proxy /api y /socket.io
+│   │       ├── incidents/   # Bento KPIs, Kanban, Cards, CreateModal, DetailPage, hooks y realtime
+│   │       └── voice-agent/ # Estudio de voz /agents, ondas <canvas>, Client Tools y chat en vivo
+│   ├── nginx.conf           # SPA fallback, gzip + reverse proxy /api y /socket.io
 │   ├── vercel.json          # SPA rewrites para Vercel
 │   └── Dockerfile
 ├── docs/
-│   └── DECISIONES_Y_VERSIONES.md  # Bitácora ADR completa por versiones
+│   ├── DECISIONES_Y_VERSIONES.md  # Bitácora ADR completa por versiones
+│   └── DIAGRAMAS.md               # Diagramas Mermaid de arquitectura, ERD y secuencias
 ├── docker-compose.yml
 ├── render.yaml
 └── .env.example

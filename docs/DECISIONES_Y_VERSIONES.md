@@ -99,6 +99,8 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **v0.8** | Dockerización completa (`docker-compose.yml`) + README final | Completada |
 | **v0.9** | Pulido de voz: Chat en tiempo real (Audio + Texto en vivo) y verificación integral | Completada |
 | **v0.9.1** | Auditoría QA en tiempo real: corrección de bugs funcionales, red, accesibilidad y UX | Completada |
+| **v0.9.2** | Auditoría técnica y limpieza de código: validación, resiliencia, caché, a11y e infra | Completada |
+| **v0.9.3** | Rediseño visual Bento Grid & Editorial limpio: switch Claro/Oscuro, 100% responsive y ondas de audio en vivo | Completada |
 | **v1.0** | Deploy en producción (URL pública con HTTPS) + pruebas finales de punta a punta | Siguiente |
 
 ---
@@ -314,3 +316,63 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 | **3** | Media | **Posible doble petición a `/api/v1/agents/signed-url` al iniciar llamada**: en la prueba apareció un primer request cancelado (`status: 0`) junto al `200 OK`. | Se agregó un bloqueo síncrono con `useRef` (`startingRef`) en `AnaSessionWorkspace.tsx` complementando el estado `starting` para garantizar una única invocación por clic. |
 | **4** | Media | **Elementos interactivos HTML anidados (accesibilidad)**: `<button>` dentro de `<Link>` en *"Hablar con Ana"* y *"Volver al tablero"*, y `<Link>Ver detalle →</Link>` dentro de un `div` draggable con `role="button"` en las tarjetas del Kanban. | Se creó el componente `ButtonLink` en `shared/ui/Button.tsx` (renderiza `<a>` estilizado como botón) y en `IncidentCard.tsx` se separó la superficie arrastrable (`div` superior) del footer interactivo donde viven el `<Link>` y el selector de estado. |
 | **5** | Baja | **Feedback de filtros y ergonomía en pantallas angostas (`< lg`)**: los totales no mostraban cuántos ítems coincidían con los filtros activos, y en móvil/tablet arrastrar tarjetas entre columnas apiladas requería demasiado scroll. | En `IncidentsBoardPage.tsx` se muestra `"Mostrando X de Y"` cuando hay filtros activos. En `IncidentCard.tsx` se añadió un selector compacto de estado (`lg:hidden`) para mover tarjetas con un toque en pantallas pequeñas. |
+
+---
+
+## v0.9.2 — Auditoría Técnica de Calidad, Limpieza de Código y Hardening
+
+**Estado:** Completada  
+**Objetivo:** Revisar de punta a punta backend, frontend, dependencias y configuración de contenedores para eliminar código muerto, cerrar bugs sutiles y elevar el estándar profesional manteniendo intactos todos los requerimientos y ADRs previos.
+
+### Principales Correcciones y Mejoras Aplicadas
+
+- **Validación y resiliencia en Backend**:
+  - Se centralizaron transformadores de DTO (`dto-transforms.util.ts`) para recortar strings antes de `@IsNotEmpty()`, evitando que campos con solo espacios (`"   "`) provoquen HTTP `500` en Mongoose en lugar de `400 Bad Request`.
+  - Se endureció `GlobalExceptionFilter` (soporte para `ValidationError`/`CastError` -> `400`, clave duplicada `11000` -> `409` y guardia de contexto HTTP).
+  - Se corrigió `findByIdentifier` para validar `ObjectId` con regex hex de 24 caracteres (evitando falsos positivos de BSON con strings de 12 caracteres como `"invalid-code"`), se validó `Number.isSafeInteger` en `normalizeIncidentCode` y se evitó emitir eventos fantasma en `PATCH` vacío.
+  - Se añadió filtro `source` a `QueryIncidentsDto`/`IncidentsRepository`, verificación real de MongoDB en `/api/v1/health`, `app.enableShutdownHooks()`, helper compartido `parseCorsOrigins` y manejo de `timeout`/errores de red en `ElevenLabsClient`.
+  - Se eliminó código muerto (`INCIDENT_STATUS_LABELS` y `INCIDENT_URGENCY_LABELS` sin uso), se removieron índices redundantes en `IncidentSchema`, se unificaron imports duplicados en `setup-agent.ts` y se activaron `noUnusedLocals` y `noUnusedParameters` en `backend/tsconfig.json`.
+- **Estabilidad, rendimiento y accesibilidad en Frontend**:
+  - Se corrigieron promesas rechazadas sin capturar (`mutateAsync`) en `CreateIncidentModal` e `IncidentDetailPage`.
+  - Se protegió el formulario de detalle con detección de cambios (`isDirty`) para que actualizaciones en tiempo real por WebSocket o nuevas notas nunca sobrescriban ediciones sin guardar, y se reemplazó la detección de `404` por `ApiError.statusCode === 404`.
+  - Se sincronizó la caché de TanStack Query para cualquier alias de detalle (`/incidencias/1`, `_id` o `INC-XXXX`), se añadió re-sincronización automática al reconectar Socket.IO y se elevó `useUpdateIncidentStatus` fuera de `IncidentCard` para evitar cientos de instancias redundantes.
+  - En `/agents` se eliminó el mensaje de sistema duplicado al colgar, se agregó guardia de desmontaje durante `handleStartCall`, protección `try/catch` en `sendUserMessage`, cacheo de `Intl.DateTimeFormat` y `ErrorBoundary` global.
+  - En `httpClient` se envía `Content-Type: application/json` solo en requests con body (evitando preflights CORS innecesarios en `GET`), con timeout y mensajes claros de red.
+  - Se corrigió concordancia gramatical en contadores, asociaciones `htmlFor`/`id`, `maxLength`, roles ARIA en toasts/estado WS y scroll lock + `useId()` en `Modal`.
+- **Dependencias e Infraestructura**:
+  - Se fijó `@elevenlabs/react` a `^1.26.1` (reemplazando `"latest"`), se unificaron versiones a `1.0.0`, se agregó `USER node` no-root en `backend/Dockerfile`, `gzip` + caché de assets + headers de seguridad en `frontend/nginx.conf` y `manualChunks` en `vite.config.ts`.
+
+---
+
+## v0.9.3 — Rediseño Visual: Bento Grid & Editorial Limpio (Switch Claro/Oscuro + 100% Responsive + Ondas de Audio)
+
+**Estado:** Completada  
+**Objetivo:** Elevar la identidad visual y la experiencia de usuario en todos los tamaños de pantalla (móvil, tablet y desktop) manteniendo intactas todas las especificaciones de useTeam y la lógica validada en versiones anteriores.
+
+### Decisión 23: Sistema de Design Tokens Semánticos + Switch Claro/Oscuro persistente (`themeStore`)
+- **Opción elegida:** Centralizar la paleta en variables CSS semánticas (`--bg-page`, `--bg-sidebar`, `--bg-surface`, `--ink-primary`, `--ana-bg/fg`, `--high/med/low-bar`, etc.) en `frontend/src/index.css` para `[data-theme="light"]` (piedra cálido `#F6F5F1` + blanco + tinta carbón `#14161A`) y `[data-theme="dark"]` (`#0B0D11` + superficies `#151922`), controlado por `useThemeStore` (Zustand + `localStorage`) y un script inicial sin parpadeo en `index.html`.
+- **Por qué se eligió:**
+  - Permite escalar nuevos componentes y vistas sin duplicar clases `dark:*` por toda la app.
+  - Garantiza contraste elevado y coherencia tipográfica (`Plus Jakarta Sans` + `JetBrains Mono` para códigos `INC-XXXX` y métricas tabulares).
+
+### Decisión 24: App Shell Responsive (Sidebar fija + Drawer + Barra inferior móvil) + Bento Grid Asimétrico
+- **Opción elegida:**
+  - En desktop (`lg+`): Sidebar lateral izquierda fija (`w-64`) separando `/incidencias` y `/agents`, con switch de tema y estado WebSocket persistente.
+  - En móvil y tablet (`< lg`): header compacto con menú hamburguesa (drawer deslizable con cierre por `Escape`/backdrop), toggle rápido de tema y barra inferior de acceso en 1 toque entre el Tablero y Ana; el modal de alta se comporta como bottom-sheet en móvil.
+  - Arriba del Kanban, **Bento Grid asimétrico** (`grid-cols-2 md:grid-cols-12`) con incidencias activas + barra segmentada proporcional, urgencia alta (con filtro rápido en 1 clic), registradas por Ana y finalizadas.
+  - Tarjetas Kanban editoriales con barra lateral de prioridad (4px por urgencia), avatar con iniciales del vecino, unidad destacada y footer interactivo independiente del drag surface.
+- **Por qué se eligió:**
+  - Brinda lectura ejecutiva inmediata sin sumar vistas adicionales ni recargar la pantalla.
+  - Asegura usabilidad cómoda tanto en pantallas grandes (3 columnas + drag & drop) como en celulares (0 desbordes horizontales + selector rápido de estado en tarjetas + navegación con el pulgar).
+
+### Decisión 25: Visualizador de Ondas de Audio Reactivo Nativo (`AudioWaveformVisualizer`)
+- **Opción elegida:** Componente `<canvas>` responsive con `ResizeObserver` y `devicePixelRatio` conectado directamente a `getOutputByteFrequencyData()` y `getInputByteFrequencyData()` de `@elevenlabs/react`, sincronizado automáticamente con los tokens del tema activo.
+- **Por qué se eligió:**
+  - Da feedback visual inmediato y realista de la conversación bidireccional por voz (distinguiendo visualmente cuando habla Ana, cuando escucha al vecino o cuando está conectando) sin sumar ninguna librería de visualización externa al bundle.
+
+### Decisión 26: Poda de Dependencias y Código Muerto (Optimización Pre-Entrega)
+- **Opción elegida:**
+  - Se removieron 4 dependencias sin uso en `backend/package.json`: `dotenv` (provisto internamente por `@nestjs/config`), `@nestjs/schematics`, `ts-loader` y `tsconfig-paths`, simplificando `agent:setup` a `ts-node src/modules/agents/scripts/setup-agent.ts`.
+  - Se eliminó la interfaz sin importar `notification-channel.interface.ts` (evitando código muerto; la extensibilidad hacia WhatsApp/Email queda garantizada por los eventos de dominio tipados y `reporterPhone`) y las propiedades huérfanas `dotColor`/`headerBg` en `STATUS_COLUMNS`.
+- **Por qué se eligió:**
+  - Reduce el árbol de `node_modules`, acelera instalaciones (`npm ci`) y builds Docker, y asegura cero código muerto al revisar el repositorio.

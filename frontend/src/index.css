@@ -1,8 +1,127 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-page: #f6f5f1;
+  --bg-sidebar: #efece6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3f2ee;
+  --bg-input: #ffffff;
+  --border-soft: #e5e2da;
+  --border-strong: #d4d0c5;
+  --ink-primary: #14161a;
+  --ink-secondary: #555a66;
+  --ink-muted: #7f8592;
+  --accent-ink: #14161a;
+  --accent-ink-hover: #282c34;
+  --accent-ink-fg: #ffffff;
+  --ana-bg: #f3f0ff;
+  --ana-fg: #5b3df5;
+  --ana-border: #ddd4ff;
+  --high-bg: #fff1f0;
+  --high-fg: #cf2a20;
+  --high-border: #fecdd3;
+  --high-bar: #e5484d;
+  --med-bg: #fef7ec;
+  --med-fg: #b54708;
+  --med-border: #fde68a;
+  --med-bar: #f59e0b;
+  --low-bg: #ecfdf3;
+  --low-fg: #067647;
+  --low-border: #a7f3d0;
+  --low-bar: #10b981;
+  --sky-bg: #eff8ff;
+  --sky-fg: #026aa2;
+  --sky-border: #bae6fd;
+  --sky-bar: #0ea5e9;
+  --shadow-card: 0 1px 2px rgba(20, 22, 26, 0.04), 0 4px 12px rgba(20, 22, 26, 0.03);
+  --shadow-elevated: 0 12px 30px rgba(20, 22, 26, 0.12);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-page: #0b0d11;
+  --bg-sidebar: #101319;
+  --bg-surface: #151922;
+  --bg-subtle: #1b202c;
+  --bg-input: #10141c;
+  --border-soft: #242a38;
+  --border-strong: #353e52;
+  --ink-primary: #f4f5f7;
+  --ink-secondary: #a5acc0;
+  --ink-muted: #70788c;
+  --accent-ink: #f4f5f7;
+  --accent-ink-hover: #e2e5eb;
+  --accent-ink-fg: #0b0d11;
+  --ana-bg: rgba(124, 92, 255, 0.14);
+  --ana-fg: #b8a6ff;
+  --ana-border: rgba(124, 92, 255, 0.34);
+  --high-bg: rgba(239, 68, 68, 0.14);
+  --high-fg: #fca5a5;
+  --high-border: rgba(239, 68, 68, 0.32);
+  --high-bar: #f87171;
+  --med-bg: rgba(245, 158, 11, 0.14);
+  --med-fg: #fcd34d;
+  --med-border: rgba(245, 158, 11, 0.3);
+  --med-bar: #fbbf24;
+  --low-bg: rgba(16, 185, 129, 0.14);
+  --low-fg: #6ee7b7;
+  --low-border: rgba(16, 185, 129, 0.3);
+  --low-bar: #34d399;
+  --sky-bg: rgba(14, 165, 233, 0.14);
+  --sky-fg: #7dd3fc;
+  --sky-border: rgba(14, 165, 233, 0.3);
+  --sky-bar: #38bdf8;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+
 @layer base {
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-      sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--ink-primary);
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
+
+  code,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.bento-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+}
+
+.editorial-title {
+  letter-spacing: -0.025em;
+}
+
+.editorial-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+.editorial-input {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-soft);
+  background-color: var(--bg-input);
+  color: var(--ink-primary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.editorial-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.editorial-input:focus {
+  outline: none;
+  border-color: var(--ana-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ana-fg) 18%, transparent);
 }

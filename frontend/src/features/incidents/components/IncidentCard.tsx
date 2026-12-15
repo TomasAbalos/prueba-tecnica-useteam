@@ -1,32 +1,50 @@
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import {
-  Building2,
   Calendar,
   GripVertical,
   MessageSquareText,
   Mic,
-  User,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../shared/ui/Badge';
 import { formatShortDate } from '../../../shared/utils/date.util';
-import { useUpdateIncidentStatus } from '../hooks/useIncidents';
 import {
   STATUS_COLUMNS,
   URGENCY_META,
   type Incident,
   type IncidentStatus,
+  type IncidentUrgency,
 } from '../types/incident.types';
+
+const URGENCY_BAR_COLOR: Record<IncidentUrgency, string> = {
+  alta: 'var(--high-bar)',
+  media: 'var(--med-bar)',
+  baja: 'var(--low-bar)',
+};
+
+function getInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 interface IncidentCardProps {
   incident: Incident;
   isOverlay?: boolean;
+  isStatusUpdating?: boolean;
+  onStatusChange?: (id: string, status: IncidentStatus) => void;
 }
 
 export function IncidentCard({
   incident,
   isOverlay = false,
+  isStatusUpdating = false,
+  onStatusChange,
 }: IncidentCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
@@ -35,38 +53,49 @@ export function IncidentCard({
       disabled: isOverlay,
     });
 
-  const updateStatusMutation = useUpdateIncidentStatus();
-
   const style = transform
     ? { transform: CSS.Translate.toString(transform) }
     : undefined;
 
   const urgency = URGENCY_META[incident.urgency] ?? URGENCY_META.media;
+  const barColor = URGENCY_BAR_COLOR[incident.urgency] ?? 'var(--med-bar)';
+  const initials = getInitials(incident.reporterName);
+  const notesCount = incident.notes?.length ?? 0;
 
   return (
     <article
       ref={setNodeRef}
-      style={style}
-      className={`group rounded-xl border bg-white transition-all ${
+      style={{
+        ...style,
+        boxShadow: isOverlay ? 'var(--shadow-elevated)' : 'var(--shadow-card)',
+      }}
+      className={`group relative overflow-hidden rounded-2xl border bg-[var(--bg-surface)] transition-all ${
         isOverlay
-          ? 'rotate-1 border-indigo-300 shadow-xl ring-2 ring-indigo-500/20'
+          ? 'rotate-1 border-[var(--ana-fg)] ring-2 ring-[var(--ana-fg)]/20'
           : isDragging
-            ? 'border-dashed border-indigo-300 opacity-40'
-            : 'border-slate-200/90 shadow-2xs hover:border-indigo-200 hover:shadow-md'
+            ? 'border-dashed border-[var(--ana-fg)] opacity-40'
+            : 'border-[var(--border-soft)] hover:-translate-y-0.5 hover:border-[var(--border-strong)]'
       }`}
     >
-      {/* Superficie arrastrable separada del footer interactivo (sin anidar <a> dentro de role="button") */}
+      {/* Barra lateral izquierda de prioridad por urgencia */}
+      <span
+        aria-hidden="true"
+        className="absolute top-0 bottom-0 left-0 w-1"
+        style={{ backgroundColor: barColor }}
+      />
+
+      {/* Superficie arrastrable separada del footer interactivo */}
       <div
         {...listeners}
         {...attributes}
         aria-label={`Arrastrar incidencia ${incident.code}`}
-        className={`p-4 pb-3 select-none ${
+        className={`p-4 pb-3.5 pl-5 select-none ${
           isOverlay ? 'cursor-grabbing' : 'cursor-grab active:cursor-grabbing'
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-xs font-semibold tracking-tight text-indigo-700">
+            <span className="font-mono text-xs font-semibold text-[var(--ink-muted)]">
               {incident.code}
             </span>
             <Badge tone={urgency.tone}>{urgency.label}</Badge>
@@ -77,54 +106,65 @@ export function IncidentCard({
               </Badge>
             )}
           </div>
-          <GripVertical className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-slate-400" />
+          <GripVertical className="h-4 w-4 shrink-0 text-[var(--ink-muted)] opacity-45 transition-opacity group-hover:opacity-100" />
         </div>
 
-        <p className="mt-2.5 line-clamp-3 text-sm leading-snug font-medium text-slate-800">
+        <p className="editorial-title mt-3 line-clamp-3 text-sm leading-snug font-semibold text-[var(--ink-primary)]">
           {incident.reason}
         </p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-            <Building2 className="h-3.5 w-3.5 text-slate-400" />
-            {incident.unit}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <User className="h-3.5 w-3.5 text-slate-400" />
-            {incident.reporterName}
-          </span>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[10px] font-bold text-[var(--ink-primary)] ring-1 ring-[var(--border-soft)]"
+            >
+              {initials}
+            </span>
+            <span className="truncate text-xs font-medium text-[var(--ink-secondary)]">
+              {incident.reporterName}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {incident.category && (
+              <span className="hidden rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--ink-muted)] sm:inline-block">
+                {incident.category}
+              </span>
+            )}
+            <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-primary)]">
+              {incident.unit}
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Footer interactivo independiente del drag surface */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-soft)] px-4 py-2.5 pl-5 text-[11px] text-[var(--ink-muted)]">
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1">
-            <Calendar className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 font-mono">
+            <Calendar className="h-3 w-3" />
             {formatShortDate(incident.createdAt)}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <MessageSquareText className="h-3.5 w-3.5" />
-            {incident.notes?.length ?? 0}
+          <span className="inline-flex items-center gap-1 font-mono">
+            <MessageSquareText className="h-3 w-3" />
+            {notesCount}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          {!isOverlay && (
+          {!isOverlay && onStatusChange && (
             <select
               aria-label={`Cambiar estado de ${incident.code}`}
               value={incident.status}
-              disabled={updateStatusMutation.isPending}
+              disabled={isStatusUpdating}
               onChange={(event) => {
                 const nextStatus = event.target.value as IncidentStatus;
                 if (nextStatus !== incident.status) {
-                  updateStatusMutation.mutate({
-                    id: incident.code,
-                    status: nextStatus,
-                  });
+                  onStatusChange(incident.code, nextStatus);
                 }
               }}
-              className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 focus:border-indigo-500 focus:outline-none lg:hidden"
+              className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--ink-primary)] focus:border-[var(--ana-fg)] focus:outline-none lg:hidden"
             >
               {STATUS_COLUMNS.map((col) => (
                 <option key={col.id} value={col.id}>
@@ -136,9 +176,9 @@ export function IncidentCard({
 
           <Link
             to={`/incidencias/${encodeURIComponent(incident.code)}`}
-            className="font-medium text-indigo-600 transition-colors hover:text-indigo-800"
+            className="font-semibold text-[var(--ink-primary)] transition-colors hover:text-[var(--ana-fg)]"
           >
-            Ver detalle →
+            Detalle →
           </Link>
         </div>
       </div>

@@ -71,29 +71,21 @@ export const STATUS_COLUMNS: {
   id: IncidentStatus;
   label: string;
   description: string;
-  dotColor: string;
-  headerBg: string;
 }[] = [
   {
     id: 'inicializado',
     label: 'Inicializado',
     description: 'Recién reportadas',
-    dotColor: 'bg-sky-500',
-    headerBg: 'bg-sky-50/70 border-sky-100',
   },
   {
     id: 'en_curso',
     label: 'En curso',
     description: 'En gestión activa',
-    dotColor: 'bg-amber-500',
-    headerBg: 'bg-amber-50/70 border-amber-100',
   },
   {
     id: 'finalizado',
     label: 'Finalizado',
     description: 'Resueltas',
-    dotColor: 'bg-emerald-500',
-    headerBg: 'bg-emerald-50/70 border-emerald-100',
   },
 ];
 

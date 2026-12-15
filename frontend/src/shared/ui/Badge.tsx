@@ -9,14 +9,16 @@ type BadgeTone =
   | 'violet'
   | 'sky';
 
-const TONE_CLASSES: Record<BadgeTone, string> = {
-  slate: 'bg-slate-100 text-slate-700 ring-slate-200',
-  red: 'bg-rose-50 text-rose-700 ring-rose-200',
-  amber: 'bg-amber-50 text-amber-700 ring-amber-200',
-  emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  indigo: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  violet: 'bg-violet-50 text-violet-700 ring-violet-200',
-  sky: 'bg-sky-50 text-sky-700 ring-sky-200',
+const TONE_STYLES: Record<BadgeTone, string> = {
+  slate:
+    'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border-[var(--border-soft)]',
+  red: 'bg-[var(--high-bg)] text-[var(--high-fg)] border-[var(--high-border)]',
+  amber: 'bg-[var(--med-bg)] text-[var(--med-fg)] border-[var(--med-border)]',
+  emerald:
+    'bg-[var(--low-bg)] text-[var(--low-fg)] border-[var(--low-border)]',
+  indigo: 'bg-[var(--ana-bg)] text-[var(--ana-fg)] border-[var(--ana-border)]',
+  violet: 'bg-[var(--ana-bg)] text-[var(--ana-fg)] border-[var(--ana-border)]',
+  sky: 'bg-[var(--sky-bg)] text-[var(--sky-fg)] border-[var(--sky-border)]',
 };
 
 interface BadgeProps {
@@ -28,7 +30,7 @@ interface BadgeProps {
 export function Badge({ children, tone = 'slate', className = '' }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight ${TONE_STYLES[tone]} ${className}`}
     >
       {children}
     </span>
