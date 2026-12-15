@@ -1,129 +1,73 @@
-# Bitácora de versiones y decisiones técnicas
+# Versiones y decisiones técnicas
 
-Acá fui anotando por versión qué se armó en cada etapa, por qué elegí cada herramienta o enfoque y qué descarté en el camino.
+Notas que fui llevando por versión mientras armaba el proyecto: qué elegí en cada parte, por qué y qué opciones descarté.
 
-| Versión | Qué incluye | Estado |
-| :--- | :--- | :--- |
-| **v0.1** | Definición de arquitectura, modelo de datos y elección del stack | Lista |
-| **v0.2** | Repo Git, `.env.example`, base NestJS, Swagger y validación de entorno | Lista |
-| **v0.3** | MongoDB, módulo `incidents`, códigos secuenciales `INC-XXXX` y eventos internos | Lista |
-| **v0.4** | WebSockets (Socket.IO) + tests unitarios y E2E | Lista |
-| **v0.5** | Módulo `agents`, creación de Ana por código en ElevenLabs y `signed-url` | Lista |
-| **v0.6** | Frontend React + Vite: tablero `/incidencias`, detalle `/incidencias/:id` y tiempo real | Lista |
-| **v0.7** | Pantalla `/agents` con `@elevenlabs/react` y Client Tools reales | Lista |
-| **v0.8** | Docker Compose (`mongodb` + `backend` + `frontend` Nginx) y configs de deploy | Lista |
-| **v0.9** | Chat de voz en vivo (corrección de `event_id` + respuestas tentativas y correcciones) | Lista |
-| **v0.9.1** | Pruebas manuales en vivo y fixes de bugs encontrados (`$unset`, 404 retry, accesibilidad) | Lista |
-| **v0.9.2** | Hardening general de backend/frontend, `ErrorBoundary`, healthcheck real de BD e infra | Lista |
-| **v0.9.3** | Rediseño visual responsive, tema Claro/Oscuro, ondas de audio y limpieza final de carpetas/deps | Lista |
-| **v1.0** | Subida a GitHub y deploy público con HTTPS | Pendiente |
+## v0.1 - Planteo inicial y stack
 
----
+- **Un solo repositorio (`backend/` y `frontend/`)**: dejé las dos apps juntas con `docker-compose.yml` y `.env.example` en la raíz para levantar todo de una y mantener sincronizados los cambios de API y frontend. Descarté separar en dos repos (complica Docker y la revisión) y también Turborepo/Nx porque para dos proyectos agrega config de más.
+- **Mongoose en vez de Prisma**: elegí `@nestjs/mongoose` porque en NestJS sale andando rápido con decoradores de esquema, índices compuestos y subdocumentos embebidos (`notes[]`), y maneja bien `findOneAndUpdate` con `$inc` para generar los códigos `INC-0001`. Descarté Prisma porque con MongoDB es más limitado para `$inc`/`$unset` y arrays de subdocumentos. Puse las queries en `IncidentsRepository` para poder testear `IncidentsService` con mocks sin depender directo de Mongoose.
+- **ElevenLabs con `signed_url` y Client Tools**: el agente Ana se crea por código (`agent:setup`) con `gemini-3.5-flash`, `eleven_flash_v2_5` e idioma `es`. Para no exponer `ELEVENLABS_API_KEY` en el navegador, el backend pide una `signed_url` temporal. Para conectar a Ana con MongoDB elegí Client Tools desde `@elevenlabs/react` en vez de webhooks desde los servidores de ElevenLabs, porque los webhooks no llegan a `localhost` ni a `docker compose up` sin usar ngrok.
+- **Tiempo real con EventEmitter + Socket.IO**: `IncidentsService` solo emite eventos internos (`@nestjs/event-emitter`) y `EventsGateway` los escucha para mandarlos por Socket.IO. Lo preferí antes que polling y antes de inyectar el gateway directo en el servicio, porque si mañana hay que mandar un WhatsApp o un mail cuando cambia una incidencia solo se suma otro listener.
+- **Frontend (Tailwind v4, `@dnd-kit/core`, TanStack Query, Zustand)**: Tailwind + `lucide-react` para evitar el peso de MUI/Ant Design; `@dnd-kit/core` porque funciona en React 19 y StrictMode (a diferencia de `react-beautiful-dnd`, deprecada); TanStack Query para caché, optimistic updates y sync por WebSocket; Zustand solo para filtros, toasts y tema en vez de Redux Toolkit.
 
-## v0.1 — Arquitectura inicial y elección de librerías
+## v0.2 - Base del repo y NestJS
 
-### 1. Un solo repo con `backend/` y `frontend/`
-Dejé todo en un único repositorio con `docker-compose.yml` y `.env.example` en la raíz para poder levantar todo con un comando y mantener sincronizados los cambios de API y UI. Descarté dividir en dos repos (complica Docker Compose y la revisión) y también Turborepo/Nx porque para dos apps agrega configuración de más.
+- `.gitignore` bloqueando `.env`, `backend/.env` y `frontend/.env` desde el primer commit para no filtrar nunca la API key de ElevenLabs.
+- Prefijo `/api/v1`, `ValidationPipe` con `whitelist` y `forbidNonWhitelisted`, `GlobalExceptionFilter`, Swagger en `/api/docs` y `/api/v1/health`.
+- Validación de variables de entorno al arrancar (`env.validation.ts`) para detectar errores de config temprano en vez de leer `process.env` suelto.
 
-### 2. Mongoose + Repository Pattern
-Elegí `@nestjs/mongoose` porque se integra natural con NestJS, permite declarar índices compuestos y subdocumentos (`notes[]`), y maneja bien `findOneAndUpdate` con `$inc` para generar códigos `INC-0001` sin colisiones. Descarté Prisma (en MongoDB es más limitado con `$inc`/`$unset` y subdocumentos embebidos) y el driver nativo por el exceso de boilerplate. Envolví las queries en `IncidentsRepository` para que `IncidentsService` sea fácil de testear con mocks.
+## v0.3 - Módulo de incidencias y MongoDB
 
-### 3. Ana con ElevenLabs: `signed_url` + Client Tools
-El agente se crea por código (`npm run agent:setup`) con los modelos obligatorios (`gemini-3.5-flash`, `eleven_flash_v2_5`, idioma `es`). La `ELEVENLABS_API_KEY` queda solo en el backend y el navegador pide una `signed_url` temporal a `/api/v1/agents/signed-url`.
+- **Códigos `INC-XXXX` sin colisiones**: colección `counters` con `$inc` atómico. No usé `countDocuments() + 1` porque se rompe si dos usuarios crean al mismo tiempo o si se borra un documento, ni `ObjectId` porque es imposible dictarlo por voz.
+- **Búsqueda tolerante a transcripción de voz**: `normalizeIncidentCode()` transforma `"42"`, `"inc 42"`, `"INC42"` o `"INC-0042"` al formato oficial `INC-0042`.
+- **Campos listos para crecer**: agregué `reporterPhone` y `reporterEmail` opcionales en el esquema e incluí `previousStatus` y `newStatus` en `IncidentStatusChangedEvent`, pensando en si después piden avisos por WhatsApp o correo. También dejé índices compuestos (`status + createdAt`, `urgency + status`, `unit + createdAt`) y paginación en `GET /incidents`.
 
-Para conectar a Ana con MongoDB opté por **Client Tools** desde `@elevenlabs/react` en vez de webhooks desde los servidores de ElevenLabs: los webhooks no llegan a `localhost` ni a un `docker compose up` local sin ngrok, mientras que Client Tools funciona igual en local y en producción usando siempre la API real de NestJS.
+## v0.4 - Socket.IO y tests
 
-### 4. Eventos internos + Socket.IO para tiempo real
-`IncidentsService` no depende de WebSockets: emite eventos internos con `@nestjs/event-emitter` y `EventsGateway` escucha esos eventos para avisar al tablero. Elegí esto frente a polling (carga innecesaria) y frente a acoplar Socket.IO directo en el servicio, pensando en poder sumar mañana otros canales (como notificaciones por WhatsApp o mail) agregando solo otro listener.
+- Armé `SocketIoAdapter` leyendo `CORS_ORIGIN` desde `ConfigService` (evitando `origin: '*'` fijo y dejando el lugar listo para `@socket.io/redis-adapter` si se corren varias instancias).
+- Sumé tests unitarios con mocks del repositorio y tests E2E con Supertest contra un MongoDB 7 real en memoria (`mongodb-memory-server`), para probar DTOs, filtros, índices y el contador `$inc` sin requerir un Mongo externo levantado.
 
-### 5. Frontend: Tailwind CSS v4, `@dnd-kit/core`, TanStack Query y Zustand
-- **Tailwind CSS v4 + `lucide-react`**: CSS liviano y control total del diseño sin cargar MUI o Ant Design.
-- **`@dnd-kit/core`**: funciona bien con React 19 y `StrictMode`, a diferencia de `react-beautiful-dnd` que está deprecada.
-- **TanStack Query + Zustand**: TanStack Query lleva el estado del servidor (caché, optimistic updates en el drag & drop y sync por WebSocket) y Zustand lleva solo el estado de interfaz (filtros, toasts, tema), evitando el boilerplate de Redux Toolkit.
+## v0.5 - Módulo de ElevenLabs (Ana)
 
----
+- Definición de Ana centralizada en `ana.definition.ts` y cliente HTTP propio (`ElevenLabsClient`) usando el `fetch` nativo de Node 20+.
+- Las dos tools (`create_incident` y `get_incident_status`) se crean por API con `expects_response: true` para que Ana siempre espere el resultado real de la base antes de responder.
+- `npm run agent:setup` es idempotente (actualiza si ya existen para no duplicar agentes). Además dejé auto-provisión lazy en `getSignedUrl()` por si alguien corre `docker compose up` solo con `ELEVENLABS_API_KEY` y sin haber corrido el script antes. No expuse un endpoint público `POST /agents/setup` para que nadie externo pueda modificar la cuenta de ElevenLabs.
 
-## v0.2 — Setup del repo y base NestJS
+## v0.6 y v0.7 - Frontend Kanban, detalle y voz
 
-- `.gitignore` bloqueando `.env`, `backend/.env` y `frontend/.env` desde el primer commit para que la API key de ElevenLabs no se filtre nunca al historial.
-- Commits siguiendo Conventional Commits (`feat`, `fix`, `refactor`, `chore`, `docs`).
-- Validación de variables de entorno al arranque (`env.validation.ts`) en vez de leer `process.env` suelto por el código.
-- Prefijo `/api/v1`, `ValidationPipe` con `whitelist` y `forbidNonWhitelisted`, `GlobalExceptionFilter`, Swagger en `/api/docs` y endpoint `/api/v1/health`.
+- Carpetas por feature (`app/`, `shared/`, `features/incidents/`, `features/voice-agent/`).
+- Optimistic updates al mover tarjetas en el Kanban con rollback si falla el `PATCH`.
+- `httpClient` y `socketClient` aceptan URLs absolutas (local / deploy separado) y relativas (`/api/v1` detrás de Nginx en Docker).
+- En `/agents` usé `ConversationProvider`, hooks granulares de `@elevenlabs/react` y validación en runtime de los parámetros que pasa el LLM en `useAnaClientTools`, manejando el `404` para que Ana ofrezca registrar una incidencia nueva.
+- `/agents` carga con `React.lazy` para que el SDK de audio no sume peso al tablero.
 
----
+## v0.8 - Docker Compose y archivos de deploy
 
-## v0.3 — Módulo `incidents` y eventos de dominio
-
-- **Códigos `INC-XXXX` y búsqueda tolerante a voz**: colección `counters` incrementada atómicamente con `$inc`. Además `normalizeIncidentCode()` convierte variantes que suele transcribir la voz (`"42"`, `"inc 42"`, `"INC42"`, `"INC-0042"`) al formato oficial antes de consultar MongoDB. No usé `countDocuments() + 1` porque falla ante concurrencia o borrados, ni `ObjectId` porque es imposible dictarlo por voz.
-- **Preparado para futuras notificaciones**: los eventos llevan el contexto necesario (`IncidentStatusChangedEvent` incluye `previousStatus` y `newStatus`) y el esquema `Incident` ya contempla `reporterPhone` y `reporterEmail` opcionales. Así, si más adelante se agrega WhatsApp o correo, no hace falta migrar documentos ni tocar `IncidentsService`.
-- **Consultas listas para crecer**: índices compuestos en `{ status: 1, createdAt: -1 }`, `{ urgency: 1, status: 1 }` y `{ unit: 1, createdAt: -1 }`, más filtros y paginación desde el inicio.
-
----
-
-## v0.4 — Tiempo real (Socket.IO) y tests
-
-- **`SocketIoAdapter`**: extiende `IoAdapter` leyendo `CORS_ORIGIN` desde `ConfigService` en lugar de dejar `origin: '*'` hardcodeado, y centraliza el punto donde conectar `@socket.io/redis-adapter` si se escalan varias réplicas.
-- **Tests unitarios + E2E**: unitarios con mocks del repositorio y tests E2E con Supertest levantando un MongoDB real en memoria (`mongodb-memory-server`) para probar DTOs, pipes, filtros, índices y contador `$inc` sin depender de una BD externa corriendo.
-
----
-
-## v0.5 — Integración backend con ElevenLabs Agents
-
-- Configuración de Ana declarada en código (`ana.definition.ts`) con cliente HTTP propio (`ElevenLabsClient`) sobre `fetch` nativo de Node 20+.
-- Las dos tools (`create_incident` y `get_incident_status`) se registran vía `POST /v1/convai/tools` con `expects_response: true` (así Ana espera siempre la respuesta real antes de hablar) y se vinculan por `tool_ids`.
-- El script `npm run agent:setup` es idempotente: busca si las tools y Ana ya existen antes de crear, actualizándolas sin duplicar agentes. Además, si alguien corre `docker compose up` solo con `ELEVENLABS_API_KEY` y deja vacío `ELEVENLABS_AGENT_ID`, `AgentsService` la provisiona automáticamente al primer pedido de `signed-url`. No se expuso un `POST /agents/setup` público por seguridad.
-
----
-
-## v0.6 y v0.7 — Frontend Kanban, detalle y pantalla `/agents`
-
-- Arquitectura por features (`src/app`, `src/shared`, `src/features/incidents`, `src/features/voice-agent`).
-- Optimistic updates en `useUpdateIncidentStatus` (la tarjeta se mueve al instante y hace rollback si falla el `PATCH`).
-- `httpClient` y `socketClient` aceptan tanto URLs absolutas (local / Vercel + Render) como rutas relativas (`/api/v1` detrás de Nginx en Docker).
-- En `/agents` se usó `ConversationProvider` con hooks granulares de `@elevenlabs/react` y validación en runtime de los parámetros que manda el LLM en `useAnaClientTools`, manejando explícitamente el `404` para que Ana ofrezca registrar una incidencia nueva.
-- La ruta `/agents` usa `React.lazy` para que el bundle del SDK de audio no se descargue al abrir `/incidencias`.
-
----
-
-## v0.8 — Docker Compose y deploy
-
-- Dockerfiles multi-stage (`node:20-alpine` para backend con usuario no-root `node`; build Vite + `nginx:alpine` para frontend con `gzip`, `try_files` para SPA y proxy de `/api/` y `/socket.io/` hacia `backend:3000`).
+- Dockerfiles multi-stage (`node:20-alpine` con usuario `node` en backend; build Vite + `nginx:alpine` en frontend con `gzip`, fallback SPA y proxy para `/api/` y `/socket.io/`).
 - `docker-compose.yml` con healthchecks encadenados (`mongodb` -> `backend` -> `frontend`).
-- Archivos `frontend/vercel.json` y `render.yaml` preparados para deploy con HTTPS (requisito del navegador para habilitar micrófono fuera de `localhost`).
+- Configs base `frontend/vercel.json` y `render.yaml` para poder desplegar con HTTPS (los navegadores bloquean el micrófono por HTTP fuera de `localhost`).
 
----
+## v0.9 - Chat de voz en tiempo real
 
-## v0.9 — Chat en vivo de Ana (Audio + Texto)
+Al probar a Ana noté que faltaban respuestas suyas en el chat: en el WebSocket de ElevenLabs, `user_transcript` y `agent_response` usan numeraciones de `event_id` independientes, así que deduplicar solo por `event_id` descartaba mensajes de Ana.
 
-En las pruebas de voz detecté que se perdían mensajes de Ana en el chat: en el WebSocket de ElevenLabs, `user_transcript` y `agent_response` usan secuencias de `event_id` independientes que pueden coincidir en número, por lo que deduplicar solo por `event_id` descartaba respuestas.
+Lo corregí activando `internal_tentative_agent_response` y `agent_response_correction` en Ana, deduplicando por `${role}:${event_id}` (reseteado al conectar cada llamada), mostrando una burbuja mientras habla y corrigiendo el texto si el usuario la interrumpe.
 
-Solución:
-- Activar `internal_tentative_agent_response` y `agent_response_correction` en `conversation_config.conversation.client_events`.
-- Deduplicar por clave compuesta `${role}:${event_id}` reiniciada en cada llamada (`onConnect`), mostrar texto en vivo mientras Ana habla (`streamingAgentText`) y actualizar la última burbuja si hay interrupción.
+## v0.9.1 - Bugs encontrados probando en vivo y correcciones
 
----
+1. **No se podían borrar campos opcionales al editar (`/incidencias/:id`)**: al vaciar `Categoría`, `Responsable`, `Teléfono` o `Email`, el frontend mandaba `undefined` y MongoDB dejaba el valor viejo. Lo cambié para enviar `""`, aceptar `""`/`null` en `UpdateIncidentDto` (con `@ValidateIf` en `@IsEmail()`) y aplicar `$unset` en MongoDB. Quedó cubierto con tests unitarios y E2E.
+2. **Reintentos innecesarios en `404`**: React Query reintentaba las consultas a códigos inexistentes dejando skeletons varios segundos. Desactivé reintentos para cualquier `4xx` y ajusté el mensaje de error.
+3. **Doble pedido de `signed-url` al iniciar llamada**: agregué un `useRef` síncrono (`startingRef`) además del state `starting` para bloquear clics repetidos.
+4. **Elementos interactivos anidados**: había `<button>` dentro de `<Link>` y `<Link>` dentro del `div` draggable con `role="button"`. Sumé `ButtonLink` en `shared/ui/Button.tsx` y separé la zona arrastrable del footer de la tarjeta.
+5. **Filtros y uso en pantallas chicas**: el resumen ahora muestra `"Mostrando X de Y"` cuando hay filtros activos y cada tarjeta tiene un selector rápido de estado en `< lg`.
 
-## v0.9.1 — Pruebas en vivo: bugs encontrados y corregidos
+## v0.9.2 - Ajustes de calidad y estabilidad
 
-| # | Severidad | Problema encontrado | Cómo se resolvió |
-| :-: | :--- | :--- | :--- |
-| 1 | Alta | Al vaciar campos opcionales en `/incidencias/:id` (`Categoría`, `Responsable`, `Teléfono`, `Email`), el frontend enviaba `undefined` y MongoDB mantenía los valores anteriores tras recargar. | El frontend ahora envía `""`, `UpdateIncidentDto` acepta `""`/`null` (usando `@ValidateIf` en `@IsEmail()`) y `IncidentsRepository` aplica `$unset` en MongoDB. Cubierto en tests unitarios y E2E. |
-| 2 | Media | React Query reintentaba respuestas `404` en `/incidencias/:id`, dejando el skeleton varios segundos antes de mostrar el error. | Se configuró `retry` en `QueryClient` para no reintentar respuestas `4xx` y se limpió el texto del 404. |
-| 3 | Media | Al tocar *"Hablar con Ana"* apareció una petición abortada (`status: 0`) junto al `200 OK` de `signed-url`. | Se agregó un lock síncrono con `useRef` (`startingRef`) además del estado `starting`. |
-| 4 | Media | Elementos interactivos anidados (`<button>` dentro de `<Link>`, y `<Link>` dentro del contenedor draggable con `role="button"`). | Se creó `ButtonLink` en `shared/ui/Button.tsx` y en `IncidentCard.tsx` se separó la superficie arrastrable del footer donde están el link y el selector de estado. |
-| 5 | Baja | Los totales del tablero no mostraban el recuento filtrado y en pantallas angostas arrastrar entre columnas apiladas resultaba incómodo. | Se muestra `"Mostrando X de Y"` al filtrar y se sumó un selector rápido de estado en cada tarjeta en `< lg`. |
+- **Backend**: trim de strings antes de `@IsNotEmpty()` (`dto-transforms.util.ts`) para evitar HTTP `500` con espacios en blanco; manejo de `ValidationError`, `CastError` (`400`) y clave duplicada `11000` (`409`) en `GlobalExceptionFilter`; chequeo estricto de `ObjectId` hex de 24 caracteres en `findByIdentifier`; filtro `source` en `GET /incidents`; check real de MongoDB en `/api/v1/health`; `enableShutdownHooks()`; timeout en `ElevenLabsClient`; `noUnusedLocals` y `noUnusedParameters` activos en `tsconfig.json`.
+- **Frontend**: `try/catch` en las mutaciones `mutateAsync`; detección de cambios (`isDirty`) en el detalle para que un evento WebSocket no pise lo que se está editando; resincronización al reconectar Socket.IO; `useUpdateIncidentStatus` pasado por props desde el tablero en vez de instanciarlo por cada tarjeta; `ErrorBoundary`; `Content-Type` solo en requests con body; `manualChunks` en Vite y versión fija `@elevenlabs/react@^1.26.1`.
 
----
+## v0.9.3 - Rediseño visual, responsive y limpieza final
 
-## v0.9.2 — Hardening y revisión de calidad
-
-- **Backend**: trim de strings antes de `@IsNotEmpty()` (`dto-transforms.util.ts`) para evitar `500` con espacios en blanco; manejo de `ValidationError`, `CastError` (`400`) y clave duplicada `11000` (`409`) en `GlobalExceptionFilter`; validación hex estricta de `ObjectId` en `findByIdentifier`; filtro `source` en `GET /incidents`; check real de MongoDB en `/api/v1/health`; `enableShutdownHooks()` y timeout en `ElevenLabsClient`; `noUnusedLocals`/`noUnusedParameters` activados en `tsconfig.json`.
-- **Frontend**: manejo de `try/catch` en mutaciones `mutateAsync`; protección `isDirty` en el detalle para que eventos WebSocket no pisen ediciones sin guardar; re-sincronización al reconectar Socket.IO; `useUpdateIncidentStatus` elevado fuera de `IncidentCard`; `ErrorBoundary` global; `Content-Type` solo en requests con body; `manualChunks` en `vite.config.ts` y versión fija `@elevenlabs/react@^1.26.1`.
-
----
-
-## v0.9.3 — Rediseño visual responsive y limpieza final
-
-- **Tema Claro / Oscuro y responsive**: pasé los estilos a variables CSS semánticas en `index.css` con persistencia en `localStorage` (`themeStore.ts` + script inicial en `index.html`). En desktop la navegación usa sidebar lateral fija; en móvil/tablet cambia a header compacto con drawer deslizable, barra inferior de acceso rápido y modal tipo bottom-sheet. Arriba del Kanban agregué tarjetas resumen de incidencias activas, urgencias altas, registradas por Ana y finalizadas, y renové las tarjetas con barra lateral de color por urgencia y avatar con iniciales.
-- **Visualizador de audio en `/agents`**: componente `AudioWaveformVisualizer` en `<canvas>` (con `ResizeObserver` y `devicePixelRatio`) conectado directo a `getOutputByteFrequencyData()` y `getInputByteFrequencyData()` de `@elevenlabs/react`, sin sumar librerías de gráficos.
-- **Limpieza pre-entrega**: saqué 4 dependencias sin uso de `backend/package.json` (`dotenv`, `@nestjs/schematics`, `ts-loader`, `tsconfig-paths`), borré código sin importar (`notification-channel.interface.ts` y `dotColor`/`headerBg` en `STATUS_COLUMNS`) y aplané las subcarpetas de un solo archivo (`controllers/`, `services/`, `repositories/`) en `backend/src/modules/` para alinear los 4 módulos con la convención estándar de NestJS.
+- **Tema Claro / Oscuro y responsive**: pasé los colores a variables CSS en `index.css` con persistencia en `localStorage` (`themeStore.ts` + script inicial en `index.html`). En escritorio usa sidebar lateral fija; en celular/tablet pasa a header compacto, drawer lateral, barra inferior rápida y modal tipo bottom-sheet. Sumé tarjetas resumen arriba del Kanban y rediseñé las tarjetas con barra lateral por urgencia y avatar con iniciales.
+- **Ondas de audio en `/agents`**: armé `AudioWaveformVisualizer` en `<canvas>` conectado a `getInputByteFrequencyData()` y `getOutputByteFrequencyData()` del SDK, sin dependencias extra.
+- **Limpieza de dependencias y carpetas**: saqué 4 dependencias que no se usaban en `backend/package.json` (`dotenv`, `@nestjs/schematics`, `ts-loader`, `tsconfig-paths`), borré código sin importar (`notification-channel.interface.ts` y `dotColor`/`headerBg` en `STATUS_COLUMNS`) y aplané las subcarpetas de un solo archivo (`controllers/`, `services/`, `repositories/`) en `backend/src/modules/` para dejar los 4 módulos con la misma estructura estándar de NestJS.
