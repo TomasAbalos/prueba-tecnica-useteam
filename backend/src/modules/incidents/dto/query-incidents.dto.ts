@@ -6,34 +6,46 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
-import { IncidentStatus, IncidentUrgency } from '../enums/incident.enums';
+import {
+  IncidentSource,
+  IncidentStatus,
+  IncidentUrgency,
+} from '../enums/incident.enums';
+import {
+  normalizeEnumLower,
+  normalizeStatusSlug,
+  trimOptionalString,
+} from './dto-transforms.util';
 
 export class QueryIncidentsDto {
   @ApiPropertyOptional({ enum: IncidentStatus })
-  @Transform(({ value }) =>
-    typeof value === 'string'
-      ? value.trim().toLowerCase().replace(/\s+/g, '_')
-      : value,
-  )
+  @Transform(normalizeStatusSlug)
   @IsEnum(IncidentStatus)
   @IsOptional()
   status?: IncidentStatus;
 
   @ApiPropertyOptional({ enum: IncidentUrgency })
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
+  @Transform(normalizeEnumLower)
   @IsEnum(IncidentUrgency)
   @IsOptional()
   urgency?: IncidentUrgency;
 
+  @ApiPropertyOptional({ enum: IncidentSource })
+  @Transform(normalizeEnumLower)
+  @IsEnum(IncidentSource)
+  @IsOptional()
+  source?: IncidentSource;
+
   @ApiPropertyOptional({
-    description: 'Búsqueda por código, unidad, vecino o motivo',
+    description: 'Búsqueda por código, unidad, vecino, motivo o responsable',
     example: '5° A',
   })
+  @Transform(trimOptionalString)
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   search?: string;
 

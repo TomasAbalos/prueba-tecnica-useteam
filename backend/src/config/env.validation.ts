@@ -1,6 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import {
   IsEnum,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -15,6 +16,13 @@ enum Environment {
   Test = 'test',
 }
 
+const DEFAULTED_ENV_KEYS = [
+  'NODE_ENV',
+  'PORT',
+  'MONGODB_URI',
+  'CORS_ORIGIN',
+] as const;
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   @IsOptional()
@@ -27,10 +35,12 @@ export class EnvironmentVariables {
   PORT: number = 3000;
 
   @IsString()
+  @IsNotEmpty()
   @IsOptional()
   MONGODB_URI: string = 'mongodb://localhost:27017/incidencias';
 
   @IsString()
+  @IsNotEmpty()
   @IsOptional()
   CORS_ORIGIN: string = 'http://localhost:5173';
 
@@ -48,7 +58,14 @@ export class EnvironmentVariables {
 }
 
 export function validateEnv(config: Record<string, unknown>) {
-  const validatedConfig = plainToInstance(EnvironmentVariables, config, {
+  const sanitized: Record<string, unknown> = { ...config };
+  for (const key of DEFAULTED_ENV_KEYS) {
+    if (typeof sanitized[key] === 'string' && sanitized[key].trim() === '') {
+      delete sanitized[key];
+    }
+  }
+
+  const validatedConfig = plainToInstance(EnvironmentVariables, sanitized, {
     enableImplicitConversion: true,
   });
 

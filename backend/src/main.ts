@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
+import { parseCorsOrigins } from './config/cors.util';
 import { SocketIoAdapter } from './modules/events/adapters/socket-io.adapter';
 
 async function bootstrap() {
@@ -17,10 +18,11 @@ async function bootstrap() {
     'http://localhost:5173',
   );
 
+  app.enableShutdownHooks();
   app.setGlobalPrefix('api/v1');
 
   app.enableCors({
-    origin: corsOrigin.split(',').map((origin) => origin.trim()),
+    origin: parseCorsOrigins(corsOrigin),
     credentials: true,
   });
 
@@ -53,4 +55,11 @@ async function bootstrap() {
   logger.log(`Swagger docs available at http://localhost:${port}/api/docs`);
 }
 
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  const logger = new Logger('Bootstrap');
+  logger.error(
+    'Failed to start backend application',
+    error instanceof Error ? error.stack : String(error),
+  );
+  process.exit(1);
+});

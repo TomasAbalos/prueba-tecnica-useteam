@@ -1,6 +1,6 @@
 {
   "name": "incidencias-backend",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Backend NestJS para sistema de gestión de incidencias con agente de voz Ana (ElevenLabs)",
   "private": true,
   "scripts": {
@@ -12,7 +12,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "agent:setup": "ts-node -r tsconfig-paths/register src/modules/agents/scripts/setup-agent.ts",
+    "agent:setup": "ts-node src/modules/agents/scripts/setup-agent.ts",
     "agent:setup:prod": "node dist/modules/agents/scripts/setup-agent.js"
   },
   "dependencies": {
@@ -27,7 +27,6 @@
     "@nestjs/websockets": "^11.0.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
-    "dotenv": "^16.4.7",
     "mongoose": "^8.12.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -35,7 +34,6 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.5",
-    "@nestjs/schematics": "^11.0.2",
     "@nestjs/testing": "^11.0.1",
     "@types/express": "^5.0.0",
     "@types/jest": "^29.5.14",
@@ -45,9 +43,7 @@
     "mongodb-memory-server": "^10.1.4",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.6",
-    "ts-loader": "^9.5.2",
     "ts-node": "^10.9.2",
-    "tsconfig-paths": "^4.2.0",
     "typescript": "^5.8.2"
   },
   "jest": {

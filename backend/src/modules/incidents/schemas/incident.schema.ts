@@ -34,7 +34,7 @@ export type IncidentDocument = HydratedDocument<Incident>;
   versionKey: false,
 })
 export class Incident {
-  @Prop({ required: true, unique: true, index: true })
+  @Prop({ required: true, unique: true })
   code: string;
 
   @Prop({ required: true, trim: true })
@@ -56,7 +56,6 @@ export class Incident {
     type: String,
     enum: IncidentUrgency,
     default: IncidentUrgency.MEDIA,
-    index: true,
   })
   urgency: IncidentUrgency;
 
@@ -64,7 +63,6 @@ export class Incident {
     type: String,
     enum: IncidentStatus,
     default: IncidentStatus.INICIALIZADO,
-    index: true,
   })
   status: IncidentStatus;
 

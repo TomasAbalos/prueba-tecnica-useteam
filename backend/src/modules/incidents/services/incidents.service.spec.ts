@@ -146,6 +146,16 @@ describe('IncidentsService', () => {
         ['category', 'reporterEmail', 'reporterPhone'],
       );
     });
+
+    it('should skip database update and event emission when no fields are provided', async () => {
+      repository.findByIdentifier.mockResolvedValue(baseIncident);
+
+      const result = await service.update('INC-0001', {});
+
+      expect(result).toBe(baseIncident);
+      expect(repository.updateFields).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateStatus', () => {

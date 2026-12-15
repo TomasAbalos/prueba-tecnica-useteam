@@ -9,18 +9,22 @@ import {
   MaxLength,
 } from 'class-validator';
 import { IncidentSource, IncidentUrgency } from '../enums/incident.enums';
-
-const normalizeLower = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim().toLowerCase() : value;
+import {
+  normalizeEnumLower,
+  trimOptionalString,
+  trimString,
+} from './dto-transforms.util';
 
 export class CreateIncidentDto {
   @ApiProperty({ example: '5° A', description: 'Unidad o departamento afectado' })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
   unit: string;
 
   @ApiProperty({ example: 'Juan Pérez', description: 'Nombre del vecino que reporta' })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
@@ -30,6 +34,7 @@ export class CreateIncidentDto {
     example: 'Filtración de agua en el baño',
     description: 'Descripción del problema reportado',
   })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(1000)
@@ -40,7 +45,7 @@ export class CreateIncidentDto {
     example: IncidentUrgency.ALTA,
     description: 'Nivel de urgencia (baja, media o alta)',
   })
-  @Transform(normalizeLower)
+  @Transform(normalizeEnumLower)
   @IsEnum(IncidentUrgency)
   urgency: IncidentUrgency;
 
@@ -49,7 +54,7 @@ export class CreateIncidentDto {
     default: IncidentSource.WEB,
     description: 'Origen del alta de la incidencia (web o ana)',
   })
-  @Transform(normalizeLower)
+  @Transform(normalizeEnumLower)
   @IsEnum(IncidentSource)
   @IsOptional()
   source?: IncidentSource;
@@ -58,6 +63,7 @@ export class CreateIncidentDto {
     example: '+5491155551234',
     description: 'Teléfono de contacto (preparado para futuras notificaciones por WhatsApp/SMS)',
   })
+  @Transform(trimOptionalString)
   @IsString()
   @MaxLength(40)
   @IsOptional()
@@ -67,6 +73,7 @@ export class CreateIncidentDto {
     example: 'juan@ejemplo.com',
     description: 'Correo de contacto del vecino',
   })
+  @Transform(trimOptionalString)
   @IsEmail()
   @IsOptional()
   reporterEmail?: string;
@@ -75,6 +82,7 @@ export class CreateIncidentDto {
     example: 'Plomería',
     description: 'Categoría opcional de la incidencia',
   })
+  @Transform(trimOptionalString)
   @IsString()
   @MaxLength(80)
   @IsOptional()
@@ -84,6 +92,7 @@ export class CreateIncidentDto {
     example: 'Carlos Gómez (Mantenimiento)',
     description: 'Responsable asignado',
   })
+  @Transform(trimOptionalString)
   @IsString()
   @MaxLength(120)
   @IsOptional()

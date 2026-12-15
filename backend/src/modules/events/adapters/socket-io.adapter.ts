@@ -2,6 +2,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { ServerOptions } from 'socket.io';
+import { parseCorsOrigins } from '../../../config/cors.util';
 
 /**
  * Adaptador Socket.IO que centraliza la configuración de CORS desde ConfigService.
@@ -18,10 +19,7 @@ export class SocketIoAdapter extends IoAdapter {
       'CORS_ORIGIN',
       'http://localhost:5173',
     );
-    this.allowedOrigins = corsOrigin
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    this.allowedOrigins = parseCorsOrigins(corsOrigin);
   }
 
   override createIOServer(port: number, options?: ServerOptions) {

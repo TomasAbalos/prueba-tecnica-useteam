@@ -53,28 +53,43 @@ describe('Incidents API (e2e)', () => {
     }
   });
 
-  it('GET /api/v1/health should return service status ok', async () => {
+  it('GET /api/v1/health should return service status ok and database up', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/health')
       .expect(200);
 
     expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBe('up');
   });
 
-  it('POST /api/v1/incidents should create INC-0001 and reject invalid payloads', async () => {
+  it('POST /api/v1/incidents should create INC-0001 and reject invalid or whitespace-only payloads', async () => {
     const created = await request(app.getHttpServer())
       .post('/api/v1/incidents')
       .send({
-        unit: '5° A',
-        reporterName: 'Juan Pérez',
+        unit: '  5° A  ',
+        reporterName: '  Juan Pérez  ',
         reason: 'Filtración de agua en el baño',
         urgency: 'alta',
+        reporterEmail: '',
       })
       .expect(201);
 
     expect(created.body.code).toBe('INC-0001');
+    expect(created.body.unit).toBe('5° A');
+    expect(created.body.reporterName).toBe('Juan Pérez');
     expect(created.body.status).toBe('inicializado');
     expect(created.body.source).toBe('web');
+    expect(created.body.reporterEmail).toBeUndefined();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/incidents')
+      .send({
+        unit: '   ',
+        reporterName: 'Juan Pérez',
+        reason: 'Solo espacios en unidad',
+        urgency: 'alta',
+      })
+      .expect(400);
 
     await request(app.getHttpServer())
       .post('/api/v1/incidents')
@@ -129,6 +144,13 @@ describe('Incidents API (e2e)', () => {
 
     expect(filtered.body.data).toHaveLength(1);
     expect(filtered.body.data[0].code).toBe('INC-0001');
+
+    const bySource = await request(app.getHttpServer())
+      .get('/api/v1/incidents?source=ana')
+      .expect(200);
+
+    expect(bySource.body.data).toHaveLength(1);
+    expect(bySource.body.data[0].code).toBe('INC-0002');
   });
 
   it('GET /api/v1/incidents/:id should support voice-normalized lookup and 404', async () => {
@@ -140,6 +162,11 @@ describe('Incidents API (e2e)', () => {
 
     await request(app.getHttpServer())
       .get('/api/v1/incidents/INC-9999')
+      .expect(404);
+
+    // Cadena de 12 caracteres no hex (evita falso positivo de BSON ObjectId.isValid)
+    await request(app.getHttpServer())
+      .get('/api/v1/incidents/invalid-code')
       .expect(404);
   });
 
@@ -166,11 +193,11 @@ describe('Incidents API (e2e)', () => {
     expect(updateRes.body.reporterEmail).toBe('juan@ejemplo.com');
     expect(updateRes.body.category).toBe('Plomería');
 
-    // Verificar que enviar "" borra realmente campos opcionales en MongoDB
+    // Verificar que enviar "" o espacios borra realmente campos opcionales en MongoDB
     const clearRes = await request(app.getHttpServer())
       .patch('/api/v1/incidents/INC-0001')
       .send({
-        reporterEmail: '',
+        reporterEmail: '   ',
         category: '',
       })
       .expect(200);
@@ -178,6 +205,17 @@ describe('Incidents API (e2e)', () => {
     expect(clearRes.body.reporterEmail).toBeUndefined();
     expect(clearRes.body.category).toBeUndefined();
     expect(clearRes.body.assignedTo).toBe('Carlos (Plomería)');
+
+    // Verificar que campos obligatorios con solo espacios devuelven 400 (no 500)
+    await request(app.getHttpServer())
+      .patch('/api/v1/incidents/INC-0001')
+      .send({ unit: '   ' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/incidents/INC-0001/notes')
+      .send({ author: '   ', content: '   ' })
+      .expect(400);
 
     const noteRes = await request(app.getHttpServer())
       .post('/api/v1/incidents/INC-0001/notes')

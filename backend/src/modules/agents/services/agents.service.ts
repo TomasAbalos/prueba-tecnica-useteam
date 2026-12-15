@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   ElevenLabsClient,
@@ -52,13 +56,8 @@ export class AgentsService {
   }
 
   getStatus() {
-    const apiKey = this.elevenLabsClient.getApiKey();
-    const hasApiKey = Boolean(
-      apiKey && apiKey !== 'your_elevenlabs_api_key_here',
-    );
-
     return {
-      configured: hasApiKey,
+      configured: this.elevenLabsClient.isConfigured(),
       hasAgentId: Boolean(this.resolvedAgentId),
       agentName: ANA_AGENT_DEFINITION.name,
       language: ANA_AGENT_DEFINITION.language,
@@ -125,7 +124,7 @@ export class AgentsService {
     const voices = await this.elevenLabsClient.listVoices();
     const chosen = this.pickBestSpanishVoice(voices);
     if (!chosen) {
-      throw new Error(
+      throw new ServiceUnavailableException(
         'No se encontraron voces disponibles en la cuenta de ElevenLabs. Configurá ELEVENLABS_VOICE_ID.',
       );
     }

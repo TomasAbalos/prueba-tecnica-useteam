@@ -32,10 +32,17 @@ export class IncidentsService {
     const code = formatIncidentCode(sequence);
 
     const created = await this.incidentsRepository.create({
-      ...dto,
+      unit: dto.unit.trim(),
+      reporterName: dto.reporterName.trim(),
+      reason: dto.reason.trim(),
+      urgency: dto.urgency,
       code,
       status: IncidentStatus.INICIALIZADO,
       source: dto.source ?? IncidentSource.WEB,
+      reporterPhone: dto.reporterPhone?.trim() || undefined,
+      reporterEmail: dto.reporterEmail?.trim() || undefined,
+      category: dto.category?.trim() || undefined,
+      assignedTo: dto.assignedTo?.trim() || undefined,
       notes: [],
     });
 
@@ -97,6 +104,10 @@ export class IncidentsService {
         setFields[key] =
           typeof rawValue === 'string' ? rawValue.trim() : rawValue;
       }
+    }
+
+    if (Object.keys(setFields).length === 0 && unsetFields.length === 0) {
+      return existing;
     }
 
     const updated = await this.incidentsRepository.updateFields(

@@ -7,32 +7,56 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Error as MongooseError } from 'mongoose';
+
+interface MongoServerErrorLike {
+  code?: number;
+  keyValue?: Record<string, unknown>;
+}
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost) {
+    if (host.getType() !== 'http') {
+      throw exception;
+    }
+
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const isHttpException = exception instanceof HttpException;
-    const status = isHttpException
-      ? exception.getStatus()
-      : HttpStatus.INTERNAL_SERVER_ERROR;
-
-    const exceptionResponse = isHttpException ? exception.getResponse() : null;
-
+    let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
-    if (typeof exceptionResponse === 'string') {
-      message = exceptionResponse;
+
+    if (exception instanceof HttpException) {
+      status = exception.getStatus();
+      const exceptionResponse = exception.getResponse();
+
+      if (typeof exceptionResponse === 'string') {
+        message = exceptionResponse;
+      } else if (
+        exceptionResponse &&
+        typeof exceptionResponse === 'object' &&
+        'message' in exceptionResponse
+      ) {
+        message = (exceptionResponse as { message: string | string[] }).message;
+      }
+    } else if (exception instanceof MongooseError.ValidationError) {
+      status = HttpStatus.BAD_REQUEST;
+      message = Object.values(exception.errors).map((err) => err.message);
+    } else if (exception instanceof MongooseError.CastError) {
+      status = HttpStatus.BAD_REQUEST;
+      message = `Valor inválido para el campo "${exception.path}"`;
     } else if (
-      exceptionResponse &&
-      typeof exceptionResponse === 'object' &&
-      'message' in exceptionResponse
+      exception &&
+      typeof exception === 'object' &&
+      'code' in exception &&
+      (exception as MongoServerErrorLike).code === 11000
     ) {
-      message = (exceptionResponse as { message: string | string[] }).message;
+      status = HttpStatus.CONFLICT;
+      message = 'Ya existe un registro con los mismos datos únicos';
     }
 
     if (status >= 500) {

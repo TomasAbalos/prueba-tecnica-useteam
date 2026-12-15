@@ -10,12 +10,15 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { IncidentUrgency } from '../enums/incident.enums';
-
-const normalizeLower = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim().toLowerCase() : value;
+import {
+  normalizeEnumLower,
+  trimClearableString,
+  trimString,
+} from './dto-transforms.util';
 
 export class UpdateIncidentDto {
   @ApiPropertyOptional({ example: '5° A' })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
@@ -23,6 +26,7 @@ export class UpdateIncidentDto {
   unit?: string;
 
   @ApiPropertyOptional({ example: 'Juan Pérez' })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
@@ -30,6 +34,7 @@ export class UpdateIncidentDto {
   reporterName?: string;
 
   @ApiPropertyOptional({ example: 'Filtración de agua en el baño principal' })
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(1000)
@@ -37,7 +42,7 @@ export class UpdateIncidentDto {
   reason?: string;
 
   @ApiPropertyOptional({ enum: IncidentUrgency, example: IncidentUrgency.ALTA })
-  @Transform(normalizeLower)
+  @Transform(normalizeEnumLower)
   @IsEnum(IncidentUrgency)
   @IsOptional()
   urgency?: IncidentUrgency;
@@ -47,6 +52,7 @@ export class UpdateIncidentDto {
     nullable: true,
     description: 'Enviar cadena vacía "" o null para limpiar el campo',
   })
+  @Transform(trimClearableString)
   @ValidateIf((_o, value) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(40)
@@ -58,6 +64,7 @@ export class UpdateIncidentDto {
     nullable: true,
     description: 'Enviar cadena vacía "" o null para limpiar el campo',
   })
+  @Transform(trimClearableString)
   @ValidateIf((_o, value) => value !== '' && value !== null && value !== undefined)
   @IsEmail()
   @IsOptional()
@@ -68,6 +75,7 @@ export class UpdateIncidentDto {
     nullable: true,
     description: 'Enviar cadena vacía "" o null para limpiar el campo',
   })
+  @Transform(trimClearableString)
   @ValidateIf((_o, value) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(80)
@@ -79,6 +87,7 @@ export class UpdateIncidentDto {
     nullable: true,
     description: 'Enviar cadena vacía "" o null para limpiar el campo',
   })
+  @Transform(trimClearableString)
   @ValidateIf((_o, value) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(120)

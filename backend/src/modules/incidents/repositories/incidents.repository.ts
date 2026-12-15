@@ -25,6 +25,8 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
 @Injectable()
 export class IncidentsRepository {
   private static readonly INCIDENT_COUNTER_NAME = 'incident_code';
@@ -62,6 +64,10 @@ export class IncidentsRepository {
 
     if (query.urgency) {
       filter.urgency = query.urgency;
+    }
+
+    if (query.source) {
+      filter.source = query.source;
     }
 
     if (query.search?.trim()) {
@@ -110,7 +116,12 @@ export class IncidentsRepository {
   }
 
   async findByIdentifier(identifier: string): Promise<IncidentDocument | null> {
-    const normalizedCode = normalizeIncidentCode(identifier);
+    const trimmed = identifier.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    const normalizedCode = normalizeIncidentCode(trimmed);
 
     if (normalizedCode) {
       const byCode = await this.incidentModel
@@ -121,8 +132,8 @@ export class IncidentsRepository {
       }
     }
 
-    if (Types.ObjectId.isValid(identifier)) {
-      return this.incidentModel.findById(identifier).exec();
+    if (OBJECT_ID_HEX_REGEX.test(trimmed)) {
+      return this.incidentModel.findById(trimmed).exec();
     }
 
     return null;

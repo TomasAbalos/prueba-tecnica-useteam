@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ElevenLabsClient } from '../clients/elevenlabs.client';
@@ -14,6 +15,12 @@ describe('AgentsService', () => {
 
     const clientMock: Partial<jest.Mocked<ElevenLabsClient>> = {
       getApiKey: jest.fn(() => configValues.ELEVENLABS_API_KEY),
+      isConfigured: jest.fn(() =>
+        Boolean(
+          configValues.ELEVENLABS_API_KEY &&
+            configValues.ELEVENLABS_API_KEY !== 'your_elevenlabs_api_key_here',
+        ),
+      ),
       listVoices: jest.fn(),
       listTools: jest.fn(),
       createClientTool: jest.fn(),
@@ -105,5 +112,19 @@ describe('AgentsService', () => {
     expect(result.agentId).toBe('agent_existing');
     expect(result.signedUrl).toContain('wss://api.elevenlabs.io');
     expect(elevenLabsClient.createAgent).not.toHaveBeenCalled();
+  });
+
+  it('should throw ServiceUnavailableException when no voices are available in ElevenLabs', async () => {
+    await buildService({ ELEVENLABS_API_KEY: 'sk_test_123' });
+
+    elevenLabsClient.listTools.mockResolvedValue([]);
+    elevenLabsClient.createClientTool
+      .mockResolvedValueOnce({ id: 'tool_create' })
+      .mockResolvedValueOnce({ id: 'tool_status' });
+    elevenLabsClient.listVoices.mockResolvedValue([]);
+
+    await expect(service.provisionAnaAgent()).rejects.toThrow(
+      ServiceUnavailableException,
+    );
   });
 });

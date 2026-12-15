@@ -1,12 +1,10 @@
-import { Logger } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { validateEnv } from '../../../config/env.validation';
 import { AgentsModule } from '../agents.module';
 import { ANA_AGENT_DEFINITION } from '../definitions/ana.definition';
 import { AgentsService } from '../services/agents.service';
-
-import { Module } from '@nestjs/common';
 
 @Module({
   imports: [
@@ -44,7 +42,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('Error al configurar el agente Ana en ElevenLabs:', error);
+main().catch((error: unknown) => {
+  const logger = new Logger('AgentSetup');
+  logger.error(
+    'Error al configurar el agente Ana en ElevenLabs',
+    error instanceof Error ? error.stack : String(error),
+  );
   process.exit(1);
 });
