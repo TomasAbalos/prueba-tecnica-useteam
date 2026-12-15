@@ -370,9 +370,10 @@ Este documento registra la evolución del proyecto **por versiones**, detallando
 - **Por qué se eligió:**
   - Da feedback visual inmediato y realista de la conversación bidireccional por voz (distinguiendo visualmente cuando habla Ana, cuando escucha al vecino o cuando está conectando) sin sumar ninguna librería de visualización externa al bundle.
 
-### Decisión 26: Poda de Dependencias y Código Muerto (Optimización Pre-Entrega)
+### Decisión 26: Poda de Dependencias, Código Muerto y Estandarización de Carpetas (Optimización Pre-Entrega)
 - **Opción elegida:**
   - Se removieron 4 dependencias sin uso en `backend/package.json`: `dotenv` (provisto internamente por `@nestjs/config`), `@nestjs/schematics`, `ts-loader` y `tsconfig-paths`, simplificando `agent:setup` a `ts-node src/modules/agents/scripts/setup-agent.ts`.
   - Se eliminó la interfaz sin importar `notification-channel.interface.ts` (evitando código muerto; la extensibilidad hacia WhatsApp/Email queda garantizada por los eventos de dominio tipados y `reporterPhone`) y las propiedades huérfanas `dotColor`/`headerBg` en `STATUS_COLUMNS`.
+  - Se aplanaron las subcarpetas de un solo archivo (`controllers/`, `services/`, `repositories/`) dentro de `backend/src/modules/agents/` e `incidents/` para alinear los 4 módulos con la convención oficial de NestJS.
 - **Por qué se eligió:**
-  - Reduce el árbol de `node_modules`, acelera instalaciones (`npm ci`) y builds Docker, y asegura cero código muerto al revisar el repositorio.
+  - Reduce el árbol de `node_modules`, acelera instalaciones (`npm ci`) y builds Docker, elimina código muerto y deja todos los módulos del backend con estructura simétrica y fácil de navegar.
