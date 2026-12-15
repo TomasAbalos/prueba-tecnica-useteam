@@ -95,9 +95,7 @@ La doc completa está en `/api/docs`:
 - **Agente de voz Ana**: para no exponer `ELEVENLABS_API_KEY` en el cliente, el frontend pide una `signed_url` al backend antes de abrir la sesión. Para consultar y guardar incidencias reales elegí Client Tools en `@elevenlabs/react` en lugar de webhooks desde ElevenLabs, porque así anda igual en `localhost` y en Docker sin necesitar ngrok. En el backend normalizo códigos que suelen venir mal transcritos por voz (`"42"`, `"inc 42"` -> `"INC-0042"`). La ruta `/agents` carga con `React.lazy` para no sumar el peso del SDK de audio al tablero.
 - **Eventos y escalabilidad**: `IncidentsService` emite eventos internos con `@nestjs/event-emitter` (`incident.created`, `incident.status_changed`, `incident.updated`, `incident.note_added`) y `EventsGateway` los escucha para enviarlos por Socket.IO. Con esto, si más adelante hay que mandar un WhatsApp o un mail cuando cambia una incidencia (el modelo ya guarda `reporterPhone`), solo se agrega otro listener sin tocar el servicio principal. Para múltiples instancias del backend, `SocketIoAdapter` deja listo el lugar donde enchufar Redis. No agregué login para que sea directo probar `/incidencias` y `/agents`, aunque las rutas y `httpClient.ts` ya están separados por si a futuro se suma JWT y roles.
 
-Si querés ver el detalle de cada cambio por versión y los diagramas de arquitectura:
-- [docs/DECISIONES_Y_VERSIONES.md](./docs/DECISIONES_Y_VERSIONES.md)
-- [docs/DIAGRAMAS.md](./docs/DIAGRAMAS.md)
+Diagramas de arquitectura y flujo de voz en [docs/DIAGRAMAS.md](./docs/DIAGRAMAS.md).
 
 ## Estructura
 
@@ -119,7 +117,7 @@ frontend/
     features/
       incidents/          Kanban, KPIs, modal de alta, detalle, hooks y realtime
       voice-agent/        pantalla /agents, Client Tools, chat en vivo y ondas de audio
-docs/                     bitácora de versiones y diagramas Mermaid
+docs/DIAGRAMAS.md         diagramas de arquitectura y flujo de voz
 docker-compose.yml
 render.yaml
 .env.example
